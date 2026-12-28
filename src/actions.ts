@@ -1,7 +1,8 @@
 import type { PocketDb } from './db'
 import { ACCOUNT_LABEL, balances, currencyOf, type AccountId, type Entry } from './domain/accounts'
-import { addMonths } from './domain/dates'
-import { advance, entryFromRepeat, type Recurring } from './domain/repeats'
+import { addMonths, monthName } from './domain/dates'
+import type { Currency } from './domain/money'
+import { advance, entryFromRepeat, REPEAT_DEFAULTS, type Recurring } from './domain/repeats'
 
 /** Every action returns a way to undo it. */
 export type Undo = () => Promise<void>
@@ -30,7 +31,7 @@ export const moneyInEntry = (m: MoneyIn, old?: Entry, now = Date.now()): Entry =
 export const monthlyMoneyIn = (m: MoneyIn): Recurring => {
   const day = Number(m.date.slice(8, 10))
   return {
-    id: newId(), kind: 'money-in', note: m.source.trim(), amountCents: m.cents, account: m.account, category: null, need: null,
+    ...REPEAT_DEFAULTS, id: newId(), kind: 'money-in', note: m.source.trim(), amountCents: m.cents, account: m.account, category: null, need: null,
     nextDate: addMonths(m.date, 1, day), day, active: true, snoozedOn: null,
   }
 }
@@ -106,5 +107,27 @@ export async function applySplit(d: PocketDb, income: Entry, saveCents: number, 
   return () => d.transaction('rw', d.entries, async () => {
     if (t) await d.entries.delete(t.id)
     await d.entries.update(income.id, { setAsideCents: income.setAsideCents ?? 0 })
+  })
+}
+
+/** Month end: moves the leftover to Saving, or only remembers that I skipped it when `cents` is 0. */
+export async function closeMonth(d: PocketDb, c: Currency, month: string, cents: number, today: string): Promise<Undo> {
+  const p = c === 'EUR' ? 'eur' : 'usd'
+  const t = cents > 0
+    ? transferEntry({ from: `${p}-spending`, to: `${p}-saving`, outCents: cents, inCents: cents, date: today, note: `Left over from ${monthName(month)}` })
+    : null
+  const mark = async (value: string | null) => {
+    const s = await d.settings.get('main')
+    if (s) await d.settings.put({ ...s, closedMonth: { ...s.closedMonth, [c]: value } })
+    return s?.closedMonth[c] ?? null
+  }
+  return d.transaction('rw', [d.entries, d.settings], async () => {
+    const before = await mark(month)
+    if (before === month) return async () => {}
+    if (t) await d.entries.add(t)
+    return () => d.transaction('rw', [d.entries, d.settings], async () => {
+      if (t) await d.entries.delete(t.id)
+      await mark(before)
+    })
   })
 }

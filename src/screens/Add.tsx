@@ -12,9 +12,14 @@ import { run } from '../toast'
 import { Button, Card, Chip, CurrencyToggle, LinkRow, Screen, Segments, Tag, useCurrency } from '../ui'
 import { PurchaseFields } from './PurchaseFields'
 
+/** The chip shows the amount only when Mom owes part of the price. */
+const momLabel = (d: Draft) => {
+  const share = d.payback?.who === 'mom' ? parseMoney(d.payback.amount) : null
+  return share !== null && share !== parseMoney(d.amount) ? `Mom owes ${formatMoney(share, currencyOf(d.account))}` : 'Mom owes'
+}
 const DRAFT_KEY = 'pocket-draft'
 
-export function DraftTags({ d, categories, source }: { d: Draft; categories: Category[]; source?: Line['source'] }) {
+export function DraftTags({ d, categories, source, hideMom }: { d: Draft; categories: Category[]; source?: Line['source']; hideMom?: boolean }) {
   const currency = currencyOf(d.account)
   const share = d.payback ? parseMoney(d.payback.amount) : null
   return (
@@ -22,7 +27,7 @@ export function DraftTags({ d, categories, source }: { d: Draft; categories: Cat
       <Tag>{categories.find((c) => c.id === d.category)?.name ?? 'No category'}</Tag>
       {d.need && <Tag tone={d.need}>{d.need === 'need' ? 'Need' : 'Want'}</Tag>}
       {d.treat && <Tag tone="treat">Treat</Tag>}
-      {d.payback && <Tag tone="mom">{d.payback.name || 'A friend'} pays{share !== null && share !== parseMoney(d.amount) ? ` ${formatMoney(share, currency)}` : ''}</Tag>}
+      {d.payback && !(hideMom && d.payback.who === 'mom') && <Tag tone="mom">{d.payback.name || 'A friend'} owes{share !== null && share !== parseMoney(d.amount) ? ` ${formatMoney(share, currency)}` : ''}</Tag>}
       {d.account.endsWith('saving') && <Tag>From {ACCOUNT_LABEL[d.account]}</Tag>}
       {source === 'remembered' && <small>Remembered</small>}
       {source === 'guess' && <small>My guess</small>}
@@ -134,8 +139,15 @@ function Several(p: { data: NonNullable<ReturnType<typeof useData>>; today: stri
                 <b className="money">{parseMoney(i.draft.amount) === null ? '' : formatMoney(parseMoney(i.draft.amount)!, currencyOf(i.draft.account))}</b>
               </span>
               <span className="row"><small>{i.draft.date ? formatDay(i.draft.date, today) : 'No date'}{i.draft.beforeStart ? ' · already in your starting balance' : ''}</small><small>{open ? 'Close' : 'Change'}</small></span>
-              {i.problem ? <small>{i.problem}</small> : <DraftTags d={i.draft} categories={data.categories} source={i.corrected ? 'none' : i.source} />}
+              {i.problem ? <small>{i.problem}</small> : <DraftTags hideMom={!open} d={i.draft} categories={data.categories} source={i.corrected ? 'none' : i.source} />}
             </button>
+            {!open && !i.problem && i.draft.payback?.who !== 'friend' && (
+              <div className="chips">
+                <Chip on={i.draft.payback?.who === 'mom'} tone="mom" onClick={() => setFixed({
+                  ...fixed, [i.key]: { ...i.draft, payback: i.draft.payback ? null : { who: 'mom', name: 'Mom', amount: i.draft.amount } },
+                })}>{momLabel(i.draft)}</Chip>
+              </div>
+            )}
             {open && <PurchaseFields draft={i.draft} categories={data.categories} today={today} setupDate={p.setupDate}
               onChange={(d) => setFixed({ ...fixed, [i.key]: d })} />}
           </Card>

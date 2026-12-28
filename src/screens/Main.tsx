@@ -1,19 +1,15 @@
 import { useState, type ReactNode } from 'react'
 import { balances, accountId, type AccountId } from '../domain/accounts'
 import { formatMoney, parseRate, usdToEurCents, type Currency } from '../domain/money'
-import { daysAgo } from '../domain/dates'
-import { budgetFor, db } from '../db'
-import { dueRepeats } from '../domain/repeats'
-import { categoryTotals, monthSpent } from '../domain/purchase'
+import { addDays, daysAgo, weekStart } from '../domain/dates'
+import { db } from '../db'
+import { askStillUsing, dueRepeats } from '../domain/repeats'
 import { useData, useLastBackup, useToday } from '../hooks'
 import { DueCard } from './Repeats'
+import { CategoryBars, MonthEnd, SafeCard } from './Budget'
+import { checkInDue } from './Calendar'
+import { StillUsing } from './Subs'
 import { Button, Card, CurrencyToggle, go, LinkRow, Row, Screen, useCurrency, type Section } from '../ui'
-
-const Bar = ({ label, part, whole }: { label: string; part: number; whole: number }) => (
-  <div className="bar" role="img" aria-label={`${label}: ${Math.round((part / whole) * 100)}%`}>
-    <i style={{ width: `${Math.max(0, Math.min(100, (part / whole) * 100))}%` }} />
-  </div>
-)
 
 export function Home() {
   const data = useData()
@@ -22,9 +18,9 @@ export function Home() {
   const [currency, setCurrency] = useCurrency()
   if (!data || last === undefined) return <Screen section="home" hero title={<>Hi, here’s<br />your money</>}>{null}</Screen>
   const b = balances(data.accounts, data.entries)
-  const budget = budgetFor(data.budgets, currency, today.slice(0, 7))
-  const spent = monthSpent(data.entries, currency, today.slice(0, 7), data.settings[0])
-  const top = categoryTotals(data.entries, currency, today.slice(0, 7)).slice(0, 4)
+  const due = dueRepeats(data.recurring, today)
+  const unsure = askStillUsing(data.recurring, today)[0]
+  const goal = data.checkIns.find((c) => c.id === addDays(weekStart(today), -7))?.goal
   const age = last === null ? null : daysAgo(last)
   return (
     <Screen section="home" hero title={<>Hi, here’s<br />your money</>}>
@@ -33,27 +29,25 @@ export function Home() {
         <Card tone="accent"><span>Spending</span><b className="t-figure money">{formatMoney(b[accountId(currency, 'spending')], currency)}</b></Card>
         <Card><span>Saving</span><b className="t-figure money">{formatMoney(b[accountId(currency, 'saving')], currency)}</b></Card>
       </div>
-      {dueRepeats(data.recurring, today).map((r) => <DueCard key={`${r.id}:${r.nextDate}`} r={r} today={today} />)}
-      <Card>
-        <span>Spent this month</span>
-        <b className="t-display money">{formatMoney(spent, currency)}</b>
-        {budget > 0 && <Bar label="Share of the monthly budget" part={spent} whole={budget} />}
-        <small>{budget > 0 ? `of your ${formatMoney(budget, currency)} budget. ` : ''}“Safe to spend today” comes in the next update.</small>
-      </Card>
-      {top.length > 0 && (
-        <Card>
-          {top.map(([id, cents]) => {
-            const name = data.categories.find((c) => c.id === id)?.name ?? 'No category'
-            return <div key={id ?? 'none'} className="bar-row"><Row label={name} value={formatMoney(cents, currency)} /><Bar label={name} part={cents} whole={top[0]![1]} /></div>
-          })}
-        </Card>
+      <SafeCard data={data} currency={currency} today={today} />
+      {due.slice(0, 2).map((r) => <DueCard key={`${r.id}:${r.nextDate}`} r={r} today={today} />)}
+      {due.length > 2 && <p className="note">{due.length - 2} more to answer after these.</p>}
+      <MonthEnd data={data} today={today} />
+      {checkInDue(data, today) && (
+        <Card tone="soft"><b>Sunday check-in, 2 minutes</b><p>Add what’s missing, rate the week and pick one small goal.</p><Button onClick={() => go('checkin')}>Start check-in</Button></Card>
       )}
+      {unsure && <StillUsing key={unsure.id} r={unsure} today={today} />}
+      {goal && <Card><small>This week’s goal</small><b>{goal}</b></Card>}
+      <CategoryBars data={data} currency={currency} today={today} />
       {(age === null || age >= 7) && (
         <a className="card pastel soft link-row" href="#/backup">
           <span>{age === null ? 'Make your first backup' : 'Time for your weekly backup'}<small>{age === null ? 'So nothing gets lost' : `Last one ${age} days ago`}</small></span>
           <span aria-hidden="true">›</span>
         </a>
       )}
+      <LinkRow to="subs" label="Subscriptions" detail="What renews, and when" />
+      <LinkRow to="calendar" label="Calendar" detail="No-spend days and bills to come" />
+      <LinkRow to="budget" label="Budget and limits" />
       <LinkRow to="entries" label="Everything" detail="Search, change or delete" />
       <LinkRow to="accounts" label="Accounts" detail="All four balances" />
       <LinkRow to="settings" label="Settings" detail="Look, passcode, backup" />

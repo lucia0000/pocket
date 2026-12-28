@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { beforeEach, expect, it } from 'vitest'
-import { addMoneyIn, addEntries, applySplit, confirmRepeat, correctBalance, deleteEntry, replaceEntry, transferEntry } from './actions'
+import { addMoneyIn, addEntries, applySplit, confirmRepeat, correctBalance, deleteEntry, replaceEntry, closeMonth, transferEntry } from './actions'
 import { makeBackup, parseBackup, readAll, restoreBackup } from './backup'
-import { completeSetup, PocketDb } from './db'
+import { budgetFor, completeSetup, PocketDb, saveBudget } from './db'
 import { balances, type AccountId } from './domain/accounts'
 import { DEFAULT_CATEGORIES } from './domain/categories'
 import { emptyDraft, entryFromDraft } from './domain/purchase'
@@ -39,7 +39,7 @@ it('updating from stage 1 keeps every number and the passcode', async () => {
   old.close()
   const now = new PocketDb('phone')
   expect(await readAll(now)).toMatchObject({
-    settings: v1Data.settings, budgets: v1Data.budgets, entries: [], shortcuts: [], recurring: [],
+    settings: [{ ...v1Data.settings[0], closedMonth: { EUR: null, USD: null } }], budgets: v1Data.budgets, entries: [], shortcuts: [], recurring: [],
     accounts: expect.arrayContaining(v1Data.accounts.map((a) => expect.objectContaining(a))),
   })
   expect((await now.categories.toArray()).length).toBe(DEFAULT_CATEGORIES.length)
@@ -111,4 +111,46 @@ it('payday split moves savings and only labels the bills part', async () => {
   expect([await bal('eur-spending'), await bal('eur-saving'), (await d.entries.get(id))!.setAsideCents]).toEqual([55000, 10000, 14000])
   await undo()
   expect([await bal('eur-spending'), await bal('eur-saving')]).toEqual([60000, 5000])
+})
+
+const v2Repeat = {
+  id: 'r', kind: 'purchase', note: 'Pretend rent', amountCents: 30000, account: 'eur-spending', category: 'home', need: 'need',
+  nextDate: '2026-01-31', day: 31, active: true, snoozedOn: null,
+}
+const v2Data = { ...v1Data, entries: [purchase('p')], categories: DEFAULT_CATEGORIES, shortcuts: [], recurring: [v2Repeat] }
+it('updating from stage 2 keeps entries, repeats and categories', async () => {
+  const old = new Dexie('phone2')
+  old.version(1).stores({ accounts: 'id', entries: 'id, date, type', budgets: 'id, [currency+month]', settings: 'id', device: 'key' })
+  old.version(2).stores({ categories: 'id', shortcuts: 'id', recurring: 'id' })
+  for (const [t, rows] of Object.entries(v2Data)) await old.table(t).bulkAdd(rows)
+  old.close()
+  const all = await readAll(new PocketDb('phone2'))
+  expect(all.entries).toEqual(v2Data.entries)
+  expect(all.recurring[0]).toMatchObject({ ...v2Repeat, every: 1, unit: 'month', subscription: false, trialEnd: null })
+  expect([all.categories.length, all.limits, all.settings[0]!.closedMonth]).toEqual([13, [], { EUR: null, USD: null }])
+  // An older backup file ends up exactly the same as the updated phone.
+  const b = parseBackup(JSON.stringify({ app: 'pocket', schema: 2, exportedAt: '2026-01-03T10:00:00.000Z', data: v2Data }))
+  await restoreBackup(d, b)
+  expect(await readAll(d)).toEqual(all)
+})
+it('backs up limits, quiet days and check-ins', async () => {
+  await saveBudget(d, 'EUR', 40000, { coffee: 3000, food: 0 }, T)
+  await d.quietDays.add({ id: T })
+  await d.checkIns.add({ id: '2026-01-12', goal: 'Made up', doneAt: 1 })
+  const file = JSON.stringify(makeBackup(await readAll(d)))
+  const fresh = new PocketDb(`s${n++}`)
+  await restoreBackup(fresh, parseBackup(file))
+  expect(await readAll(fresh)).toEqual(await readAll(d))
+  expect((await fresh.limits.toArray()).map((l) => l.id)).toEqual(['EUR:coffee'])
+  await saveBudget(d, 'EUR', 40000, { coffee: 0 }, T)
+  expect([await d.limits.count(), budgetFor(await d.budgets.toArray(), 'EUR', '2026-01')]).toEqual([0, 40000])
+})
+it('month end moves the leftover once, or skips, and can be undone', async () => {
+  const undo = await closeMonth(d, 'EUR', '2025-12', 2500, T)
+  await closeMonth(d, 'EUR', '2025-12', 2500, T)
+  expect([await bal('eur-spending'), await bal('eur-saving'), (await d.settings.get('main'))!.closedMonth]).toEqual([7500, 7500, { EUR: '2025-12', USD: null }])
+  await undo()
+  expect([await bal('eur-spending'), (await d.settings.get('main'))!.closedMonth.EUR]).toEqual([10000, null])
+  await closeMonth(d, 'USD', '2025-12', 0, T)
+  expect([await d.entries.count(), (await d.settings.get('main'))!.closedMonth.USD]).toEqual([0, '2025-12'])
 })

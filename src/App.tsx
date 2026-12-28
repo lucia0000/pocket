@@ -11,9 +11,12 @@ import { Add } from './screens/Add'
 import { Entries, EntryScreen } from './screens/Entries'
 import { Correct, MoneyInScreen, Split, TransferScreen } from './screens/Money'
 import { EditRepeat, Repeats } from './screens/Repeats'
+import { BudgetScreen } from './screens/Budget'
+import { CalendarScreen, CheckInScreen } from './screens/Calendar'
+import { Subscriptions } from './screens/Subs'
 import { Categories } from './screens/Categories'
 import { Accounts, Home, Soon } from './screens/Main'
-import { BackupScreen, CalendarTest, Numbers, Passcode, Settings } from './screens/Settings'
+import { BackupScreen, Numbers, Passcode, Settings } from './screens/Settings'
 
 const LOCK_AFTER_MS = 60_000
 const TABS: [Route, string, Section][] = [
@@ -30,23 +33,26 @@ function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) 
     case 'numbers': return <Numbers />
     case 'backup': return <BackupScreen />
     case 'passcode': return <Passcode />
-    case 'calendar-test': return <CalendarTest />
     case 'add': return <Add />
     case 'entries': return <Entries />
     case 'entry': return <EntryScreen id={place.param} />
     case 'money-in': return <MoneyInScreen />
     case 'split': return <Split id={place.param} />
-    case 'transfer': return <TransferScreen />
+    case 'transfer': return <TransferScreen fromSaving={place.param === 'from-saving'} />
     case 'correct': return <Correct account={place.param} />
     case 'repeats': return <Repeats />
     case 'shortcut': return <EditRepeat monthly={false} id={place.param} />
     case 'recurring': return <EditRepeat monthly id={place.param} />
+    case 'budget': return <BudgetScreen />
+    case 'subs': return <Subscriptions />
+    case 'calendar': return <CalendarScreen />
+    case 'checkin': return <CheckInScreen />
     case 'categories': return <Categories />
     case 'patterns': return <Soon section="patterns" title={<>What I’ve<br />noticed</>} text="Every purchase you add now will help this part learn."
       points={['When and where you spend', 'What was worth it', 'Where the month is heading']} />
     case 'save': return <Soon section="save" title={<>Saving<br />ideas</>} text="This part comes after patterns."
       points={['What if you…', 'Goals and a wish list', 'Challenges and short lessons']} />
-    case 'people': return <Soon section="people" title={<>Mom and<br />friends</>} text="This part comes after budgets."
+    case 'people': return <Soon section="people" title={<>Mom and<br />friends</>} text="This part comes next. Purchases you mark “Mom owes” are already being kept for it."
       points={['Mom’s list and her bill', 'Who owes you, and whom you owe', 'Paying back in parts']} />
   }
 }
@@ -110,7 +116,7 @@ export function App() {
       </Screen>
     )
   const tab = UNDER_ADD.includes(route) ? 'add' : (TABS.find(([r]) => r === route)?.[0] ?? 'home')
-  const section = route === 'calendar-test' ? 'sorbet' : TABS.find(([r]) => r === tab)![2]
+  const section = route === 'subs' ? 'sorbet' : TABS.find(([r]) => r === tab)![2]
   return (
     <>
       {!unlocked && <Lock onUnlock={unlock} />}

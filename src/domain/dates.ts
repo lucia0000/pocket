@@ -41,4 +41,11 @@ export function formatDay(day: string, today = localDay()): string {
     weekday: 'short', day: 'numeric', month: 'short', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }),
   })
 }
+/** The same day in the middle of a sentence: "until today". */
+export const dayInText = (day: string, today = localDay()): string => formatDay(day, today).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())
 export const monthName = (month: string) => at(`${month}-01`).toLocaleDateString('en-GB', { month: 'long' })
+
+export const monthEnd = (month: string): string => addDays(addMonths(`${month}-01`, 1), -1)
+export const daysBetween = (from: string, to: string): number => Math.round((at(to).getTime() - at(from).getTime()) / 86_400_000)
+/** The Monday that starts this day's week. */
+export const weekStart = (day: string): string => addDays(day, -((weekday(day) + 6) % 7))

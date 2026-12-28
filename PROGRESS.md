@@ -12,9 +12,15 @@ Owner's phone test passed: Home Screen install, lock, offline, look, and backup 
 monthly repeats ("Did this go through?"), edit, delete, undo, search and filters, money in, payday split,
 transfers (two amounts between currencies), balance correction, spending bars on Home. Database version 2.
 
+Owner's phone test passed.
+
+**Stage 3 (0.3.0):** "Mom owes" next to need/want, safe to spend today, budget and category limits, month end,
+subscriptions with free trials, repeats every few weeks, months or years, calendar reminders, calendar, Sunday check-in.
+Database version 3. Not yet tested on the phone.
+
 ## Next
-1. Learn from the phone test of stage 2.
-2. **Stage 3:** budget, safe to spend today, category limits, month end, subscriptions, recurring bills, calendar, Sunday check-in.
+1. Learn from the phone test of stage 3.
+2. **Stage 4:** Mom's list and bill, friends, partial payback.
 
 ## Decisions
 - Balances are never stored: starting balance plus the `postings` of every entry (`src/domain/accounts.ts`).
@@ -41,6 +47,13 @@ transfers (two amounts between currencies), balance correction, spending bars on
 - A shop refund is stored on its purchase (`refundCents`), not as a separate entry.
 - A confirmed repeat is dated on its due day; `confirmedOn` holds the day it was confirmed (needed for safe to spend).
 - "Mom" in a typed line means she pays, except after "for", "to", "with" or "and".
+- Subscriptions are repeats with `subscription: true`; a year is 12 months. A trial's first charge is on the day it ends.
+- "Still using it?" is not asked during a free trial.
+- A big day costs at least twice a usual spending day (middle one of the last 90 days), after 5 spending days.
+- Week and calendar totals leave out bills. Weeks start on Monday; the Sunday check-in can still be done on Monday.
+- Month end keeps back money for last month's unconfirmed bills. While it waits for an answer, the "Spending is lower
+  than your budget" warning is hidden, because it suggests the opposite move.
+- The calendar test screen is gone; real reminders replaced it.
 
 ## Rules for changes
 - Never edit a published database version: add a new `.version(n)` with an upgrade in `src/db.ts`,

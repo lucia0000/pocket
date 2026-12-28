@@ -3,7 +3,7 @@ import { makeAccounts, type Account, type AccountId, type Entry } from './domain
 import type { Currency } from './domain/money'
 import { localDay } from './domain/dates'
 import { DEFAULT_CATEGORIES, type Category } from './domain/categories'
-import type { Recurring, Shortcut } from './domain/repeats'
+import { REPEAT_DEFAULTS, type Recurring, type Shortcut } from './domain/repeats'
 
 /** The monthly budget from `month` (YYYY-MM) onwards, until a later row replaces it. */
 export interface Budget {
@@ -19,6 +19,24 @@ export interface Settings {
   spentBeforeSetup: Record<Currency, number>
   /** Millionths of a euro for one dollar; null hides the "everything together" line. */
   usdRateMicros: number | null
+  /** Last month (YYYY-MM) whose leftover was moved or skipped. */
+  closedMonth: Record<Currency, string | null>
+}
+export const SETTINGS_DEFAULTS = { closedMonth: { EUR: null, USD: null } } satisfies Partial<Settings>
+/** Optional monthly limit for one category in one currency. */
+export interface Limit {
+  id: string
+  currency: Currency
+  category: string
+  cents: number
+}
+/** A day I confirmed I spent nothing. A purchase on that day always wins over this. */
+export interface QuietDay { id: string }
+/** One Sunday check-in; the id is the Monday its week starts. */
+export interface CheckIn {
+  id: string
+  goal: string
+  doneAt: number
 }
 export interface PasscodeRecord {
   salt: string
@@ -31,7 +49,7 @@ export type DeviceRow =
   | { key: 'attempts'; value: { count: number; waitUntil: number } }
   | { key: 'lastBackupAt'; value: number }
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 export class PocketDb extends Dexie {
   accounts!: EntityTable<Account, 'id'>
@@ -40,6 +58,9 @@ export class PocketDb extends Dexie {
   categories!: EntityTable<Category, 'id'>
   shortcuts!: EntityTable<Shortcut, 'id'>
   recurring!: EntityTable<Recurring, 'id'>
+  limits!: EntityTable<Limit, 'id'>
+  quietDays!: EntityTable<QuietDay, 'id'>
+  checkIns!: EntityTable<CheckIn, 'id'>
   settings!: EntityTable<Settings, 'id'>
   device!: Table<DeviceRow, string>
 
@@ -57,6 +78,13 @@ export class PocketDb extends Dexie {
     this.version(2)
       .stores({ categories: 'id', shortcuts: 'id', recurring: 'id' })
       .upgrade((tx) => tx.table('categories').bulkPut(DEFAULT_CATEGORIES))
+    // Stage 3: new tables, and starting values for the new fields.
+    this.version(3)
+      .stores({ limits: 'id', quietDays: 'id', checkIns: 'id' })
+      .upgrade(async (tx) => {
+        await tx.table('recurring').toCollection().modify((r) => { Object.assign(r, { ...REPEAT_DEFAULTS, ...r }) })
+        await tx.table('settings').toCollection().modify((s) => { Object.assign(s, { ...SETTINGS_DEFAULTS, ...s }) })
+      })
   }
 }
 
@@ -89,7 +117,7 @@ export async function completeSetup(d: PocketDb, n: SetupNumbers, passcode: Pass
       budgetRow('EUR', today.slice(0, 7), n.budget.EUR),
       budgetRow('USD', today.slice(0, 7), n.budget.USD),
     ])
-    await d.settings.put({ id: 'main', setupDate: today, spentBeforeSetup: n.spent, usdRateMicros: null })
+    await d.settings.put({ id: 'main', setupDate: today, spentBeforeSetup: n.spent, usdRateMicros: null, ...SETTINGS_DEFAULTS })
     await d.device.put({ key: 'passcode', value: passcode })
   })
 }
@@ -103,5 +131,18 @@ export async function updateNumbers(d: PocketDb, n: SetupNumbers, today = localD
     for (const c of ['EUR', 'USD'] as const)
       if (budgetFor(all, c, month) !== n.budget[c]) await d.budgets.put(budgetRow(c, month, n.budget[c]))
     await d.settings.update('main', { spentBeforeSetup: n.spent })
+  })
+}
+
+/** Saves this month's budget and the category limits of one currency. A limit of 0 removes it. */
+export async function saveBudget(d: PocketDb, c: Currency, cents: number, limits: Record<string, number>, today = localDay()) {
+  await d.transaction('rw', [d.budgets, d.limits], async () => {
+    const month = today.slice(0, 7)
+    if (budgetFor(await d.budgets.toArray(), c, month) !== cents) await d.budgets.put(budgetRow(c, month, cents))
+    for (const [category, value] of Object.entries(limits)) {
+      const id = `${c}:${category}`
+      if (value > 0) await d.limits.put({ id, currency: c, category, cents: value })
+      else await d.limits.delete(id)
+    }
   })
 }

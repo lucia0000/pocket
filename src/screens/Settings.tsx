@@ -3,10 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, updateNumbers, budgetFor, type SetupNumbers } from '../db'
 import { backupFileName, makeBackup, readAll } from '../backup'
 import { checkPasscode, hashPasscode } from '../passcode'
-import { makeIcs } from '../calendar'
 import { localDay, formatDateTime } from '../domain/dates'
 import type { AccountId } from '../domain/accounts'
-import { openFile, shareFile } from '../platform'
+import { shareFile } from '../platform'
 import { setTheme, themeChoice, type ThemeChoice } from '../theme'
 import { Button, Card, go, Keypad, LinkRow, NewPasscode, Row, Screen, Segments } from '../ui'
 import { BalanceFields, BudgetFields, toNumbers, toTexts, type NumberTexts } from './numbers'
@@ -28,7 +27,6 @@ export function Settings({ onLock }: { onLock: () => void }) {
       <LinkRow to="numbers" label="Starting balances and budget" />
       <LinkRow to="categories" label="Categories" detail="Add, rename or hide" />
       <LinkRow to="backup" label="Backup and restore" />
-      <LinkRow to="calendar-test" label="Calendar test" detail="Check reminders work on your phone" />
       <Card>
         <b>App lock</b>
         <p>The passcode keeps friends out. It does not encrypt your data, so someone with your unlocked phone and technical tools could still read it.</p>
@@ -143,33 +141,6 @@ export function Passcode() {
       {step === 'old' && <Keypad title="Current passcode" busy={busy} message={message} onSubmit={(c) => void checkOld(c)} />}
       {step === 'new' && <NewPasscode onDone={(c) => void save(c)} />}
       {step === 'done' && <><Card tone="success"><b>Passcode changed</b></Card><Button onClick={() => go('settings')}>Done</Button></>}
-    </Screen>
-  )
-}
-
-export function CalendarTest() {
-  const [message, setMessage] = useState('')
-  const file = () => {
-    const start = new Date()
-    start.setDate(start.getDate() + 1)
-    start.setHours(10, 0, 0, 0)
-    const ics = makeIcs({ uid: crypto.randomUUID(), title: 'Pocket test', description: 'You can delete this.', start, minutes: 15, reminderMinutesBefore: 60 })
-    return new File([ics], 'pocket-test.ics', { type: 'text/calendar' })
-  }
-  const share = async () => {
-    try {
-      const r = await shareFile(file())
-      setMessage(r === 'cancelled' ? 'Closed without sharing.' : 'Done. Look at tomorrow, 10:00, in your Calendar app.')
-    } catch {
-      setMessage('Way 1 did not open here. Try way 2.')
-    }
-  }
-  return (
-    <Screen section="sorbet" back="settings" title={<>Calendar<br />test</>}>
-      <Card><p>Both buttons make a test event for tomorrow at 10:00, with a reminder one hour before. Tell me which one gets it into your Calendar.</p></Card>
-      <Button onClick={() => void share()}>Way 1: share sheet</Button>
-      <Button onClick={() => { openFile(file()); setMessage('If nothing opened, way 2 does not work here.') }}>Way 2: open the file</Button>
-      <p role="status" className="note">{message}</p>
     </Screen>
   )
 }

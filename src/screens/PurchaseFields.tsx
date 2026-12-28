@@ -36,26 +36,26 @@ export function PurchaseFields(p: {
       )}
       <Choice label="Category" options={categoryChoices(p.categories, d.category)} value={d.category} onChange={(category) => set({ category })} />
       <Choice label="Need or want" options={NEED} value={d.need} onChange={(need) => set({ need })} />
+      <Choice label="Does someone owe you for this?" options={[['mom', 'Mom owes', 'mom'], ['friend', 'A friend owes', 'mom']]} value={d.payback?.who ?? null}
+        onChange={(who) => set({ payback: who ? { who, name: who === 'mom' ? 'Mom' : '', amount: d.payback?.amount ?? d.amount } : null })} />
+      {d.payback && (
+        <>
+          {d.payback.who === 'friend' && (
+            <TextField label="Friend’s name" value={d.payback.name} onChange={(name) => set({ payback: { ...d.payback!, name } })} />
+          )}
+          <div className="chips">
+            <Chip on={d.payback.amount === d.amount} onClick={() => set({ payback: { ...d.payback!, amount: d.amount } })}>All</Chip>
+            <Chip on={d.payback.amount === half && half !== d.amount} onClick={() => set({ payback: { ...d.payback!, amount: half } })}>Half</Chip>
+          </div>
+          <MoneyField label="How much do they owe you?" currency={currency} value={d.payback.amount}
+            onChange={(amount) => set({ payback: { ...d.payback!, amount } })} />
+          <Row label="Your real cost" value={<b>{formatMoney(Math.max(0, price - (share ?? 0) - (parseMoney(d.refund) ?? 0)), currency)}</b>} />
+        </>
+      )}
       <button type="button" className="more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Fewer details' : 'More details'}</button>
       {more && (
         <>
           <SelectField label="Paid from" value={d.account} options={accountOptions} onChange={(v) => set({ account: v as AccountId })} />
-          <Choice label="Does someone pay you back?" options={[['mom', 'Mom pays', 'mom'], ['friend', 'A friend pays', 'mom']]} value={d.payback?.who ?? null}
-            onChange={(who) => set({ payback: who ? { who, name: who === 'mom' ? 'Mom' : '', amount: d.payback?.amount ?? d.amount } : null })} />
-          {d.payback && (
-            <>
-              {d.payback.who === 'friend' && (
-                <TextField label="Friend’s name" value={d.payback.name} onChange={(name) => set({ payback: { ...d.payback!, name } })} />
-              )}
-              <div className="chips">
-                <Chip on={d.payback.amount === d.amount} onClick={() => set({ payback: { ...d.payback!, amount: d.amount } })}>All</Chip>
-                <Chip on={d.payback.amount === half && half !== d.amount} onClick={() => set({ payback: { ...d.payback!, amount: half } })}>Half</Chip>
-              </div>
-              <MoneyField label="How much are they paying?" currency={currency} value={d.payback.amount}
-                onChange={(amount) => set({ payback: { ...d.payback!, amount } })} />
-              <Row label="Your real cost" value={<b>{formatMoney(Math.max(0, price - (share ?? 0) - (parseMoney(d.refund) ?? 0)), currency)}</b>} />
-            </>
-          )}
           <Choice label="How it happened" options={[['planned', 'Planned'], ['impulse', 'Impulse']]} value={d.how} onChange={(how) => set({ how })} />
           <Choice label="How it felt" options={[['worth', 'Worth it', 'worth'], ['meh', 'Meh'], ['regret', 'Regret', 'regret']]} value={d.worth} onChange={(worth) => set({ worth })} />
           <Choice label="Your mood" options={MOODS.map((m): [typeof m, string] => [m, title(m)])} value={d.mood} onChange={(mood) => set({ mood })} />

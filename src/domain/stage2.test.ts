@@ -4,7 +4,7 @@ import { DEFAULT_CATEGORIES } from './categories'
 import { addMonths, isDay } from './dates'
 import { buildMemory, readLine, readLines } from './lines'
 import { draftFromEntry, draftProblem, emptyDraft, entryFromDraft, monthIn, monthSpent, ownCost, categoryTotals, type Draft } from './purchase'
-import { advance, dueRepeats, entryFromRepeat, type Recurring } from './repeats'
+import { advance, dueRepeats, entryFromRepeat, REPEAT_DEFAULTS, type Recurring } from './repeats'
 
 const TODAY = '2026-01-14' // a Wednesday
 const accounts = makeAccounts({ 'eur-spending': 10000, 'eur-saving': 5000, 'usd-spending': 0, 'usd-saving': 0 })
@@ -107,6 +107,7 @@ describe('typed lines', () => {
 
 describe('repeats', () => {
   const rent: Recurring = {
+    ...REPEAT_DEFAULTS,
     id: 'r', kind: 'purchase', note: 'Rent', amountCents: 30000, account: 'eur-spending', category: 'home', need: 'need',
     nextDate: '2026-01-31', day: 31, active: true, snoozedOn: null,
   }

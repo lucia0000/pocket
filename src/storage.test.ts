@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { budgetFor, completeSetup, PocketDb, updateNumbers, type SetupNumbers } from './db'
 import { makeBackup, parseBackup, readAll, restoreBackup } from './backup'
 import { checkPasscode, hashPasscode, isValidPasscode, tryUnlock } from './passcode'
-import { makeIcs } from './calendar'
+import { makeIcs, repeatEvents } from './calendar'
+import { REPEAT_DEFAULTS, type Recurring } from './domain/repeats'
 
 const numbers: SetupNumbers = {
   start: { 'eur-spending': 11111, 'eur-saving': 22222, 'usd-spending': 333, 'usd-saving': 0 },
@@ -81,11 +82,26 @@ describe('passcode', () => {
   })
 })
 
-it('makes a calendar file with a reminder', () => {
-  const ics = makeIcs({ uid: 'u', title: 'Gym, monthly; ' + 'é'.repeat(60), start: new Date(Date.UTC(2026, 0, 2, 9)), minutes: 30, reminderMinutesBefore: 1440 })
-  expect(ics).toContain('DTSTART:20260102T090000Z\r\n')
-  expect(ics).toContain('DTEND:20260102T093000Z')
-  expect(ics).toContain('SUMMARY:Gym\\, monthly\\; ')
-  expect(ics).toContain('TRIGGER:-PT1440M')
-  expect(ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true)
+describe('calendar files', () => {
+  const NOW = new Date(Date.UTC(2026, 0, 1))
+  it('uses local time, a reminder, and folded lines', () => {
+    const ics = makeIcs([{ uid: 'u', title: 'Gym, monthly; ' + 'é'.repeat(60), day: '2026-01-02', hour: 9, minutes: 30, reminderMinutesBefore: 1440 }], NOW)
+    expect(ics).toContain('DTSTART:20260102T090000\r\n')
+    expect(ics).toContain('DTEND:20260102T093000\r\n')
+    expect(ics).toContain('SUMMARY:Gym\\, monthly\\; ')
+    expect(ics).toContain('TRIGGER:-PT1440M')
+    expect(ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true)
+  })
+  it('repeats like Pocket does, and warns before a trial ends', () => {
+    const r: Recurring = {
+      ...REPEAT_DEFAULTS, id: 'r', kind: 'purchase', note: 'Study app', amountCents: 499, account: 'usd-spending', category: null, need: null,
+      nextDate: '2026-01-31', day: 31, active: true, snoozedOn: null, trialEnd: '2026-01-31',
+    }
+    const ics = makeIcs(repeatEvents(r, '$4.99', '2026-01-10'), NOW)
+    expect(ics).toContain('RRULE:FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30,31;BYSETPOS=-1')
+    expect(ics).toContain('DTSTART:20260129T100000')
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2)
+    expect(repeatEvents(r, '$4.99', '2026-01-30')).toHaveLength(1)
+    expect(makeIcs(repeatEvents({ ...r, day: 5, nextDate: '2026-02-05', every: 12, trialEnd: null }, 'x', '2026-01-10'), NOW)).toContain('INTERVAL=12\r\n')
+  })
 })

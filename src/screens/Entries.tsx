@@ -19,7 +19,7 @@ function describe(e: Entry, categories: Category[]): { amount: string; detail: s
     const cost = ownCost(e)
     return {
       amount: formatMoney(-e.amountCents!, c),
-      detail: [categories.find((x) => x.id === e.category)?.name ?? 'No category', e.payback && `${e.payback.name} pays`,
+      detail: [categories.find((x) => x.id === e.category)?.name ?? 'No category', e.payback && `${e.payback.name} owes`,
         cost !== e.amountCents && `your cost ${formatMoney(cost, c)}`, e.beforeStart && 'before setup'].filter(Boolean).join(' · '),
     }
   }

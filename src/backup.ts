@@ -1,7 +1,7 @@
 import { ACCOUNT_IDS, MOODS, TIMES, type Account, type Entry } from './domain/accounts'
 import { DEFAULT_CATEGORIES, type Category } from './domain/categories'
-import type { Recurring, Shortcut } from './domain/repeats'
-import { SCHEMA_VERSION, type Budget, type PocketDb, type Settings } from './db'
+import { REPEAT_DEFAULTS, type Recurring, type Shortcut } from './domain/repeats'
+import { SCHEMA_VERSION, SETTINGS_DEFAULTS, type Budget, type CheckIn, type Limit, type PocketDb, type QuietDay, type Settings } from './db'
 import { isDay, localDay } from './domain/dates'
 
 export interface BackupData {
@@ -12,6 +12,9 @@ export interface BackupData {
   categories: Category[]
   shortcuts: Shortcut[]
   recurring: Recurring[]
+  limits: Limit[]
+  quietDays: QuietDay[]
+  checkIns: CheckIn[]
 }
 export interface Backup {
   app: 'pocket'
@@ -20,7 +23,7 @@ export interface Backup {
   data: BackupData
 }
 
-const tables = (d: PocketDb) => [d.accounts, d.entries, d.budgets, d.settings, d.categories, d.shortcuts, d.recurring]
+const tables = (d: PocketDb) => [d.accounts, d.entries, d.budgets, d.settings, d.categories, d.shortcuts, d.recurring, d.limits, d.quietDays, d.checkIns]
 
 export async function readAll(d: PocketDb): Promise<BackupData> {
   return d.transaction('r', tables(d), async () => ({
@@ -31,6 +34,9 @@ export async function readAll(d: PocketDb): Promise<BackupData> {
     categories: await d.categories.toArray(),
     shortcuts: await d.shortcuts.toArray(),
     recurring: await d.recurring.toArray(),
+    limits: await d.limits.toArray(),
+    quietDays: await d.quietDays.toArray(),
+    checkIns: await d.checkIns.toArray(),
   }))
 }
 
@@ -52,6 +58,7 @@ const currency = (v: unknown) => v === 'EUR' || v === 'USD'
 const known = (v: unknown) => (ACCOUNT_IDS as unknown[]).includes(v)
 const TYPES = ['purchase', 'money-in', 'transfer', 'adjustment', 'payback', 'loan', 'debt']
 const day = (v: unknown) => typeof v === 'string' && isDay(v)
+const month = (v: unknown) => matches(v, /^\d{4}-(0[1-9]|1[0-2])$/)
 const flag = (v: unknown) => typeof v === 'boolean'
 const optional = (v: unknown, check: (v: unknown) => boolean) => v === undefined || v === null || check(v)
 const oneOf = (list: readonly string[]) => (v: unknown) => typeof v === 'string' && list.includes(v)
@@ -74,7 +81,16 @@ const shortcutOk = (r: Row) =>
 
 /** Fills in what did not exist yet when an older backup was made. */
 function upgrade(data: Row, schema: number): Row {
-  return schema < 2 ? { ...data, categories: DEFAULT_CATEGORIES, shortcuts: [], recurring: [] } : data
+  let out = data
+  if (schema < 2) out = { ...out, categories: DEFAULT_CATEGORIES, shortcuts: [], recurring: [] }
+  if (schema < 3) {
+    const fill = (rows: unknown, defaults: object) => (Array.isArray(rows) ? rows.map((r) => (isRow(r) ? { ...defaults, ...r } : r)) : rows)
+    out = {
+      ...out, limits: [], quietDays: [], checkIns: [],
+      recurring: fill(out.recurring, REPEAT_DEFAULTS), settings: fill(out.settings, SETTINGS_DEFAULTS),
+    }
+  }
+  return out
 }
 const uniqueIds = (rows: Row[]) => new Set(rows.map((r) => r.id)).size === rows.length
 
@@ -94,9 +110,9 @@ export function parseBackup(fileText: string): Backup {
     throw new Error('This backup has no valid date.')
 
   const data = upgrade(raw.data, raw.schema as number)
-  const { accounts, entries, budgets, settings, categories, shortcuts, recurring } = data
+  const { accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns } = data
   const ok =
-    [accounts, entries, budgets, settings, categories, shortcuts, recurring].every((t) => Array.isArray(t) && t.every(isRow) && uniqueIds(t)) &&
+    [accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns].every((t) => Array.isArray(t) && t.every(isRow) && uniqueIds(t)) &&
     (accounts as Row[]).length === 4 &&
     (accounts as Row[]).every(
       (a) =>
@@ -110,22 +126,28 @@ export function parseBackup(fileText: string): Backup {
         e.postings.every((p) => isRow(p) && known(p.account) && cents(p.cents)) && tagsOk(e),
     ) &&
     (budgets as Row[]).every(
-      (b) => text(b.id) && currency(b.currency) && matches(b.month, /^\d{4}-\d{2}$/) && cents(b.cents),
+      (b) => text(b.id) && currency(b.currency) && month(b.month) && cents(b.cents),
     ) &&
     (settings as Row[]).length === 1 &&
     (settings as Row[]).every(
       (s) =>
         s.id === 'main' && day(s.setupDate) && isRow(s.spentBeforeSetup) &&
         cents(s.spentBeforeSetup.EUR) && cents(s.spentBeforeSetup.USD) &&
-        (s.usdRateMicros === null || cents(s.usdRateMicros)),
+        (s.usdRateMicros === null || cents(s.usdRateMicros)) &&
+        isRow(s.closedMonth) && optional(s.closedMonth.EUR, month) && optional(s.closedMonth.USD, month),
     ) &&
     (categories as Row[]).every((c) => text(c.id) && text(c.name) && cents(c.order) && flag(c.hidden)) &&
     (shortcuts as Row[]).every(shortcutOk) &&
     (recurring as Row[]).every(
       (r) =>
         shortcutOk(r) && oneOf(['purchase', 'money-in'])(r.kind) && day(r.nextDate) && flag(r.active) &&
-        cents(r.day) && (r.day as number) >= 1 && (r.day as number) <= 31 && optional(r.snoozedOn, day),
-    )
+        cents(r.day) && (r.day as number) >= 1 && (r.day as number) <= 31 && optional(r.snoozedOn, day) &&
+        flag(r.subscription) && flag(r.unused) && oneOf(['week', 'month'])(r.unit) && cents(r.every) &&
+        (r.every as number) >= 1 && (r.every as number) <= 120 && optional(r.trialEnd, day) && optional(r.askedMonth, month),
+    ) &&
+    (limits as Row[]).every((l) => text(l.id) && currency(l.currency) && text(l.category) && positive(l.cents)) &&
+    (quietDays as Row[]).every((q) => day(q.id)) &&
+    (checkIns as Row[]).every((c) => day(c.id) && text(c.goal) && cents(c.doneAt))
   if (!ok) throw new Error('Part of this backup is missing or damaged. Nothing was changed.')
   return { ...raw, data } as unknown as Backup
 }
@@ -141,5 +163,8 @@ export async function restoreBackup(d: PocketDb, b: Backup) {
     await d.categories.bulkAdd(b.data.categories)
     await d.shortcuts.bulkAdd(b.data.shortcuts)
     await d.recurring.bulkAdd(b.data.recurring)
+    await d.limits.bulkAdd(b.data.limits)
+    await d.quietDays.bulkAdd(b.data.quietDays)
+    await d.checkIns.bulkAdd(b.data.checkIns)
   })
 }

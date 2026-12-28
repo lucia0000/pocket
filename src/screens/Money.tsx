@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { addEntries, addMoneyIn, applySplit, correctBalance, transferEntry } from '../actions'
 import { db } from '../db'
 import { ACCOUNT_IDS, ACCOUNT_LABEL, accountId, balances, currencyOf, type AccountId, type Entry } from '../domain/accounts'
+import { upcomingCents } from '../domain/budget'
 import { isDay, monthName } from '../domain/dates'
 import { formatMoney, parseMoney } from '../domain/money'
 import { monthIn, monthSpent, plainAmount } from '../domain/purchase'
@@ -81,12 +82,13 @@ export function MoneyInScreen() {
 
 export function Split({ id }: { id: string }) {
   const data = useData()
+  const today = useToday()
   const e = data?.entries.find((x) => x.id === id && x.type === 'money-in')
   if (!data) return <Screen section="add" back="money-in" title="Payday split">{null}</Screen>
   if (!e) return <Screen section="add" back="money-in" title="Payday split"><Card><p>This money is no longer here.</p></Card></Screen>
   const last = data.entries.filter((x) => x.type === 'transfer' && x.note === 'Payday saving' && x.postings[0]?.account === e.account)
     .sort((a, b) => b.createdAt - a.createdAt)[0]
-  const bills = data.recurring.filter((r) => r.active && r.kind === 'purchase' && r.account === e.account).reduce((s, r) => s + r.amountCents, 0)
+  const bills = upcomingCents(data.recurring, currencyOf(e.account!), today)
   return <SplitForm key={e.id} e={e} lastSaving={last?.postings[1]?.cents ?? null} bills={bills} />
 }
 function SplitForm({ e, lastSaving, bills }: { e: Entry; lastSaving: number | null; bills: number }) {
@@ -111,7 +113,7 @@ function SplitForm({ e, lastSaving, bills }: { e: Entry; lastSaving: number | nu
       <Card>
         <MoneyField label="Move to Saving" currency={currency} value={save} onChange={setSave} />
         <MoneyField label="Set aside for bills" currency={currency} value={aside} onChange={setAside} />
-        <small>{bills > 0 ? `Your monthly repeats add up to ${formatMoney(bills, currency)}. ` : ''}This part is a label. It stays in Spending.</small>
+        <small>{bills > 0 ? `Bills still to come this month: ${formatMoney(bills, currency)}. ` : ''}This part is a label. It stays in Spending.</small>
         <Row label="Free to spend" value={<b>{rest === null ? '' : formatMoney(rest, currency)}</b>} />
       </Card>
       {rest !== null && rest < 0 && <p role="alert" className="note">That’s more than what came in.</p>}
@@ -142,10 +144,11 @@ export function TransferFields({ value: v, onChange, today }: { value: TransferT
     </>
   )
 }
-export function TransferScreen() {
+export function TransferScreen({ fromSaving }: { fromSaving: boolean }) {
   const today = useToday()
   const [currency] = useCurrency()
-  const [text, setText] = useState<TransferText>({ from: accountId(currency, 'spending'), to: accountId(currency, 'saving'), out: '', into: '', date: today, note: '' })
+  const [text, setText] = useState<TransferText>({
+    from: accountId(currency, fromSaving ? 'saving' : 'spending'), to: accountId(currency, fromSaving ? 'spending' : 'saving'), out: '', into: '', date: today, note: '' })
   const [problem, setProblem] = useState<string | null>(null)
   const save = async () => {
     const p = transferProblem(text, today)
