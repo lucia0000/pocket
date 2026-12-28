@@ -1,0 +1,12 @@
+# Private: never goes to the public repository
+design-reference/
+PROMPT.md
+.claude/
+*.pocket.json
+pocket-backup-*.json
+
+node_modules/
+dist/
+.DS_Store
+*.log
+*.tsbuildinfo

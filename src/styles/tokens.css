@@ -1,0 +1,175 @@
+/* Pocket Sorbet design tokens. */
+:root {
+  color-scheme: light;
+  --home-glow-a: #f9b27d;
+  --home-glow-b: #9fb4f0;
+  --home-glow-c: #f6c7a6;
+  --home-base: #f5efec;
+  --home-accent: #f7b894;
+  --home-soft: #cdd9f8;
+  --home-track: #e6dbd6;
+  --add-glow-a: #fbe58a;
+  --add-glow-b: #bfe0f4;
+  --add-glow-c: #fdf0b8;
+  --add-base: #f7f6ee;
+  --add-accent: #fbe58a;
+  --add-soft: #cfe8f7;
+  --add-track: #e6e4d6;
+  --patterns-glow-a: #c9d6fb;
+  --patterns-glow-b: #cdb5f2;
+  --patterns-glow-c: #a9cdf4;
+  --patterns-base: #f0eff8;
+  --patterns-accent: #c8bdf2;
+  --patterns-soft: #d3e3fb;
+  --patterns-track: #dddbea;
+  --save-glow-a: #dbe8a8;
+  --save-glow-b: #a9d3b4;
+  --save-glow-c: #f3e3c3;
+  --save-base: #f3f3ea;
+  --save-accent: #bfdcae;
+  --save-soft: #f3e6b8;
+  --save-track: #dde1d3;
+  --people-glow-a: #f4c7c3;
+  --people-glow-b: #d98b9a;
+  --people-glow-c: #e9c3b0;
+  --people-base: #f7efe9;
+  --people-accent: #e8a9b4;
+  --people-soft: #f3ddd2;
+  --people-track: #e7d6d2;
+  --sorbet-glow-a: #f8e68c;
+  --sorbet-glow-b: #f3a8cc;
+  --sorbet-glow-c: #f8b995;
+  --sorbet-base: #f7f0ed;
+  --sorbet-accent: #f2b9d3;
+  --sorbet-soft: #fbe9a0;
+  --sorbet-track: #e8dcd8;
+  --ink: #161616;
+  --ink-muted: #4a4a4a;
+  --on-pastel: #161616;
+  --card: rgba(255,255,255,0.75);
+  --sheet: #ffffff;
+  --button: #161616;
+  --on-button: #ffffff;
+  --success: #cfe8c9;
+  --danger: #f4b6ae;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-28: 28px;
+  --radius-sm: 8px;
+  --radius-md: 20px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --home-glow-a: #5c3520;
+  --home-glow-b: #27315c;
+  --home-glow-c: #4a2e22;
+  --home-base: #171412;
+  --home-track: #3a322e;
+  --add-glow-a: #4f4518;
+  --add-glow-b: #1f3d52;
+  --add-glow-c: #423b1c;
+  --add-base: #15150f;
+  --add-track: #37362b;
+  --patterns-glow-a: #262f55;
+  --patterns-glow-b: #3a2a58;
+  --patterns-glow-c: #1e3450;
+  --patterns-base: #13131a;
+  --patterns-track: #2f2e3d;
+  --save-glow-a: #3b441c;
+  --save-glow-b: #1f3f2b;
+  --save-glow-c: #433a24;
+  --save-base: #131510;
+  --save-track: #30352a;
+  --people-glow-a: #4f262c;
+  --people-glow-b: #5a2231;
+  --people-glow-c: #43291f;
+  --people-base: #181113;
+  --people-track: #3b2d30;
+  --sorbet-glow-a: #4f4618;
+  --sorbet-glow-b: #55233c;
+  --sorbet-glow-c: #4f2e1d;
+  --sorbet-base: #171214;
+  --sorbet-track: #3a2f2f;
+  --ink: #f5f1ef;
+  --ink-muted: #c3bcb9;
+  --card: rgba(255,255,255,0.08);
+  --sheet: #242022;
+  --button: #f5f1ef;
+  --on-button: #161616;
+}
+
+[data-section='home'] {
+  --glow-a: var(--home-glow-a);
+  --glow-b: var(--home-glow-b);
+  --glow-c: var(--home-glow-c);
+  --base: var(--home-base);
+  --accent: var(--home-accent);
+  --soft: var(--home-soft);
+  --track: var(--home-track);
+}
+
+[data-section='add'] {
+  --glow-a: var(--add-glow-a);
+  --glow-b: var(--add-glow-b);
+  --glow-c: var(--add-glow-c);
+  --base: var(--add-base);
+  --accent: var(--add-accent);
+  --soft: var(--add-soft);
+  --track: var(--add-track);
+}
+
+[data-section='patterns'] {
+  --glow-a: var(--patterns-glow-a);
+  --glow-b: var(--patterns-glow-b);
+  --glow-c: var(--patterns-glow-c);
+  --base: var(--patterns-base);
+  --accent: var(--patterns-accent);
+  --soft: var(--patterns-soft);
+  --track: var(--patterns-track);
+}
+
+[data-section='save'] {
+  --glow-a: var(--save-glow-a);
+  --glow-b: var(--save-glow-b);
+  --glow-c: var(--save-glow-c);
+  --base: var(--save-base);
+  --accent: var(--save-accent);
+  --soft: var(--save-soft);
+  --track: var(--save-track);
+}
+
+[data-section='people'] {
+  --glow-a: var(--people-glow-a);
+  --glow-b: var(--people-glow-b);
+  --glow-c: var(--people-glow-c);
+  --base: var(--people-base);
+  --accent: var(--people-accent);
+  --soft: var(--people-soft);
+  --track: var(--people-track);
+}
+
+[data-section='sorbet'] {
+  --glow-a: var(--sorbet-glow-a);
+  --glow-b: var(--sorbet-glow-b);
+  --glow-c: var(--sorbet-glow-c);
+  --base: var(--sorbet-base);
+  --accent: var(--sorbet-accent);
+  --soft: var(--sorbet-soft);
+  --track: var(--sorbet-track);
+}
+
+.t-display { font-size: 52px; line-height: 56px; font-weight: 600; letter-spacing: -2px; }
+.t-hero { font-size: 40px; line-height: 41px; font-weight: 600; letter-spacing: -1.5px; }
+.t-title { font-size: 32px; line-height: 34px; font-weight: 600; letter-spacing: -1px; }
+.t-figure { font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -1px; }
+.t-body { font-size: 15px; line-height: 22px; font-weight: 400; letter-spacing: 0; }
+.t-label { font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: 0; }
+.t-caption { font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: 0; }
+.t-micro { font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0; }
