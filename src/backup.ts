@@ -4,6 +4,7 @@ import { REPEAT_DEFAULTS, type Recurring, type Shortcut } from './domain/repeats
 import { SCHEMA_VERSION, SETTINGS_DEFAULTS, type Budget, type CheckIn, type Limit, type PocketDb, type QuietDay, type Settings } from './db'
 import type { Bill } from './domain/people'
 import type { ExamWeek } from './domain/patterns'
+import type { Challenge, Goal, OwnIdea, Wish } from './domain/saving'
 import { isDay, localDay } from './domain/dates'
 
 export interface BackupData {
@@ -19,6 +20,10 @@ export interface BackupData {
   checkIns: CheckIn[]
   bills: Bill[]
   examWeeks: ExamWeek[]
+  goals: Goal[]
+  wishes: Wish[]
+  challenges: Challenge[]
+  ideas: OwnIdea[]
 }
 export interface Backup {
   app: 'pocket'
@@ -27,7 +32,7 @@ export interface Backup {
   data: BackupData
 }
 
-const tables = (d: PocketDb) => [d.accounts, d.entries, d.budgets, d.settings, d.categories, d.shortcuts, d.recurring, d.limits, d.quietDays, d.checkIns, d.bills, d.examWeeks]
+const tables = (d: PocketDb) => [d.accounts, d.entries, d.budgets, d.settings, d.categories, d.shortcuts, d.recurring, d.limits, d.quietDays, d.checkIns, d.bills, d.examWeeks, d.goals, d.wishes, d.challenges, d.ideas]
 
 export async function readAll(d: PocketDb): Promise<BackupData> {
   return d.transaction('r', tables(d), async () => ({
@@ -43,6 +48,10 @@ export async function readAll(d: PocketDb): Promise<BackupData> {
     checkIns: await d.checkIns.toArray(),
     bills: await d.bills.toArray(),
     examWeeks: await d.examWeeks.toArray(),
+    goals: await d.goals.toArray(),
+    wishes: await d.wishes.toArray(),
+    challenges: await d.challenges.toArray(),
+    ideas: await d.ideas.toArray(),
   }))
 }
 
@@ -78,7 +87,7 @@ const tagsOk = (e: Row) =>
   ['treat', 'social', 'subscription', 'refundDue', 'leaveOut', 'beforeStart'].every((k) => optional(e[k], flag)) &&
   optional(e.refundCents, positive) && optional(e.setAsideCents, positive) &&
   optional(e.recurringId, text) && optional(e.confirmedOn, day) &&
-  optional(e.billId, text) && optional(e.person, text) && optional(e.settles, text) &&
+  optional(e.billId, text) && optional(e.person, text) && optional(e.settles, text) && optional(e.challengeId, text) &&
   optional(e.payback, (p) => isRow(p) && oneOf(['mom', 'friend'])(p.who) && text(p.name) && positive(p.cents)) &&
   // Only transfers and corrections do without an amount and an account.
   (['transfer', 'adjustment'].includes(e.type as string) || (positive(e.amountCents) && known(e.account))) &&
@@ -101,6 +110,7 @@ function upgrade(data: Row, schema: number): Row {
   }
   if (schema < 4) out = { ...out, bills: [] }
   if (schema < 5) out = { ...out, examWeeks: [] }
+  if (schema < 6) out = { ...out, goals: [], wishes: [], challenges: [], ideas: [] }
   return out
 }
 const uniqueIds = (rows: Row[]) => new Set(rows.map((r) => r.id)).size === rows.length
@@ -121,9 +131,9 @@ export function parseBackup(fileText: string): Backup {
     throw new Error('This backup has no valid date.')
 
   const data = upgrade(raw.data, raw.schema as number)
-  const { accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns, bills, examWeeks } = data
+  const { accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns, bills, examWeeks, goals, wishes, challenges, ideas } = data
   const ok =
-    [accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns, bills, examWeeks].every((t) => Array.isArray(t) && t.every(isRow) && uniqueIds(t)) &&
+    [accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns, bills, examWeeks, goals, wishes, challenges, ideas].every((t) => Array.isArray(t) && t.every(isRow) && uniqueIds(t)) &&
     (accounts as Row[]).length === 4 &&
     (accounts as Row[]).every(
       (a) =>
@@ -163,7 +173,17 @@ export function parseBackup(fileText: string): Backup {
       (b) => text(b.id) && month(b.month) && day(b.createdOn) && cents(b.createdAt) && optional(b.sentOn, day) &&
         text(b.from) && text(b.thanks) && optional(b.carriedTo, text),
     ) &&
-    (examWeeks as Row[]).every((w) => text(w.id) && text(w.name) && day(w.from) && day(w.to) && (w.from as string) <= (w.to as string))
+    (examWeeks as Row[]).every((w) => text(w.id) && text(w.name) && day(w.from) && day(w.to) && (w.from as string) <= (w.to as string)) &&
+    (goals as Row[]).every((g) => text(g.id) && text(g.name) && currency(g.currency) && positive(g.targetCents) && positive(g.savedCents) && optional(g.date, day) && cents(g.createdAt)) &&
+    (wishes as Row[]).every(
+      (w) => text(w.id) && text(w.name) && currency(w.currency) && positive(w.cents) && optional(w.category, text) && cents(w.createdAt) &&
+        oneOf(['waiting', 'bought', 'skipped'])(w.status) && (w.status === 'waiting' || day(w.decidedOn)),
+    ) &&
+    (challenges as Row[]).every(
+      (c) => text(c.id) && oneOf(['no-spend', 'coffee', 'weekend', 'jar', 'round-up'])(c.kind) && currency(c.currency) && day(c.from) && positive(c.cents) && positive(c.target) &&
+        optional(c.weekday, (v) => cents(v) && (v as number) >= 0 && (v as number) <= 6) && Array.isArray(c.days) && c.days.every(day) && optional(c.endedOn, day),
+    ) &&
+    (ideas as Row[]).every((i) => text(i.id) && text(i.name) && currency(i.currency) && positive(i.cents) && positive(i.perWeek))
   if (!ok) throw new Error('Part of this backup is missing or damaged. Nothing was changed.')
   return { ...raw, data } as unknown as Backup
 }
@@ -184,5 +204,9 @@ export async function restoreBackup(d: PocketDb, b: Backup) {
     await d.checkIns.bulkAdd(b.data.checkIns)
     await d.bills.bulkAdd(b.data.bills)
     await d.examWeeks.bulkAdd(b.data.examWeeks)
+    await d.goals.bulkAdd(b.data.goals)
+    await d.wishes.bulkAdd(b.data.wishes)
+    await d.challenges.bulkAdd(b.data.challenges)
+    await d.ideas.bulkAdd(b.data.ideas)
   })
 }

@@ -1,8 +1,9 @@
 import type { PocketDb } from './db'
-import { ACCOUNT_LABEL, balances, currencyOf, type AccountId, type Entry } from './domain/accounts'
+import { accountId, ACCOUNT_LABEL, balances, currencyOf, type AccountId, type Entry } from './domain/accounts'
 import { addMonths, monthName } from './domain/dates'
 import type { Currency } from './domain/money'
 import { iouEntry, openCents, settlementEntry, type Bill, type NewIou, type NewSettlement } from './domain/people'
+import { challengeMove, freeSaving, type Challenge, type Goal, type Wish } from './domain/saving'
 import { advance, entryFromRepeat, REPEAT_DEFAULTS, type Recurring } from './domain/repeats'
 
 /** Every action returns a way to undo it. */
@@ -56,7 +57,7 @@ export interface Transfer { from: AccountId; to: AccountId; outCents: number; in
 export const transferEntry = (t: Transfer, old?: Entry, now = Date.now()): Entry => ({
   id: old?.id ?? newId(), type: 'transfer', date: t.date, note: t.note.trim() || `${ACCOUNT_LABEL[t.from]} to ${ACCOUNT_LABEL[t.to]}`,
   postings: [{ account: t.from, cents: -t.outCents }, { account: t.to, cents: currencyOf(t.from) === currencyOf(t.to) ? t.outCents : t.inCents }],
-  createdAt: old?.createdAt ?? now, updatedAt: now,
+  ...(old?.challengeId ? { challengeId: old.challengeId } : {}), createdAt: old?.createdAt ?? now, updatedAt: now,
 })
 
 /** Makes the balance match reality through a visible entry that is neither spending nor income. */
@@ -182,4 +183,43 @@ export async function settle(d: PocketDb, list: NewSettlement[]): Promise<Undo |
 export async function saveIou(d: PocketDb, n: NewIou, old?: Entry): Promise<Undo> {
   const e = iouEntry(n, old?.id ?? newId(), Date.now(), old)
   return old ? replaceEntry(d, e) : addEntries(d, [e])
+}
+
+/** Labels part of Saving for a goal, or takes the label off with a negative amount. Refused (null) when Saving has no such free money. */
+export async function labelGoal(d: PocketDb, id: string, cents: number): Promise<Undo | null> {
+  return d.transaction('rw', [d.goals, d.accounts, d.entries], async () => {
+    const goals = await d.goals.toArray()
+    const g = goals.find((x) => x.id === id)
+    if (!g) return null
+    const saving = balances(await d.accounts.toArray(), await d.entries.toArray())[accountId(g.currency, 'saving')]
+    if (cents > freeSaving(goals, g.currency, saving) || g.savedCents + cents < 0) return null
+    await d.goals.update(id, { savedCents: g.savedCents + cents })
+    return async () => { await d.goals.update(id, { savedCents: g.savedCents }) }
+  })
+}
+export async function saveGoal(d: PocketDb, g: Goal): Promise<Undo> {
+  const old = await d.goals.get(g.id)
+  await d.goals.put(g)
+  return async () => { await (old ? d.goals.put(old) : d.goals.delete(g.id)) }
+}
+export async function decideWish(d: PocketDb, w: Wish, status: Wish['status'], today: string): Promise<Undo> {
+  await d.wishes.update(w.id, { status, decidedOn: status === 'waiting' ? null : today })
+  return async () => { await d.wishes.put(w) }
+}
+/** Saves the purchase and closes the wish together. */
+export async function buyWish(d: PocketDb, wishId: string, e: Entry, today: string): Promise<Undo> {
+  return d.transaction('rw', [d.entries, d.wishes], async () => {
+    const w = await d.wishes.get(wishId)
+    const undoEntry = await addEntries(d, [e])
+    const undoWish = w ? await decideWish(d, w, 'bought', today) : null
+    return async () => { await undoEntry(); await undoWish?.() }
+  })
+}
+/** One tap from Spending to Saving. Refused (null) when the amount is no longer right, for example after a double tap. */
+export async function moveForChallenge(d: PocketDb, c: Challenge, cents: number, note: string, today: string): Promise<Undo | null> {
+  return d.transaction('rw', d.entries, async () => {
+    if (cents <= 0 || challengeMove(c, await d.entries.toArray(), today) !== cents) return null
+    const e = { ...transferEntry({ from: accountId(c.currency, 'spending'), to: accountId(c.currency, 'saving'), outCents: cents, inCents: cents, date: today, note }), challengeId: c.id }
+    return addEntries(d, [e])
+  })
 }

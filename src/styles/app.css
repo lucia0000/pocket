@@ -182,3 +182,6 @@ textarea::placeholder { color: var(--ink-muted); opacity: .7; }
 .heat i[data-level='2'] { background: color-mix(in srgb, var(--accent) 65%, #7a5fc4); }
 .heat i[data-level='3'] { background: var(--ink); }
 .chart { width: 100%; height: auto; overflow: visible; fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+
+.tick .money { text-align: right; }
+.row > .start { text-align: left; }

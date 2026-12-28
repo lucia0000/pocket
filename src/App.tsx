@@ -17,7 +17,8 @@ import { Subscriptions } from './screens/Subs'
 import { BillScreen, FriendScreen, NewIouScreen, People } from './screens/People'
 import { Behind, FeelScreen, ForecastScreen, Patterns, StoryScreen, WhenScreen, WhereScreen, WhyScreen } from './screens/Patterns'
 import { Categories } from './screens/Categories'
-import { Accounts, Home, Soon } from './screens/Main'
+import { ChallengesScreen, GoalsScreen, LessonsScreen, Save, WhatIfScreen, WishesScreen } from './screens/Save'
+import { Accounts, Home } from './screens/Main'
 import { BackupScreen, Numbers, Passcode, Settings } from './screens/Settings'
 
 const LOCK_AFTER_MS = 60_000
@@ -27,6 +28,7 @@ const TABS: [Route, string, Section][] = [
 
 const UNDER_PEOPLE: Route[] = ['people', 'bill', 'friend', 'iou']
 const UNDER_PATTERNS: Route[] = ['patterns', 'when', 'where', 'feel', 'why', 'forecast', 'story', 'behind']
+const UNDER_SAVE: Route[] = ['save', 'whatif', 'goals', 'wishes', 'challenges', 'lessons']
 const UNDER_ADD: Route[] = ['add', 'entry', 'money-in', 'split', 'transfer', 'repeats', 'shortcut', 'recurring', 'categories']
 
 function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) {
@@ -37,7 +39,7 @@ function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) 
     case 'numbers': return <Numbers />
     case 'backup': return <BackupScreen />
     case 'passcode': return <Passcode />
-    case 'add': return <Add />
+    case 'add': return <Add param={place.param} />
     case 'entries': return <Entries />
     case 'entry': return <EntryScreen id={place.param} />
     case 'money-in': return <MoneyInScreen />
@@ -60,8 +62,12 @@ function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) 
     case 'forecast': return <ForecastScreen />
     case 'story': return <StoryScreen />
     case 'behind': return <Behind />
-    case 'save': return <Soon section="save" title={<>Saving<br />ideas</>} text="This part comes next."
-      points={['What if you…', 'Goals and a wish list', 'Challenges and short lessons']} />
+    case 'save': return <Save />
+    case 'whatif': return <WhatIfScreen />
+    case 'goals': return <GoalsScreen />
+    case 'wishes': return <WishesScreen />
+    case 'challenges': return <ChallengesScreen />
+    case 'lessons': return <LessonsScreen />
     case 'people': return <People param={place.param} />
     case 'bill': return <BillScreen id={place.param} />
     case 'friend': return <FriendScreen id={place.param} />
@@ -127,7 +133,7 @@ export function App() {
         <p className="note">Backups don’t include a passcode, so choose a new one.</p>
       </Screen>
     )
-  const tab = UNDER_ADD.includes(route) ? 'add' : UNDER_PEOPLE.includes(route) ? 'people' : UNDER_PATTERNS.includes(route) ? 'patterns' : (TABS.find(([r]) => r === route)?.[0] ?? 'home')
+  const tab = UNDER_ADD.includes(route) ? 'add' : UNDER_PEOPLE.includes(route) ? 'people' : UNDER_PATTERNS.includes(route) ? 'patterns' : UNDER_SAVE.includes(route) ? 'save' : (TABS.find(([r]) => r === route)?.[0] ?? 'home')
   const section = route === 'subs' ? 'sorbet' : TABS.find(([r]) => r === tab)![2]
   return (
     <>

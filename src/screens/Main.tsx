@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { balances, accountId, type AccountId } from '../domain/accounts'
 import { formatMoney, parseRate, usdToEurCents, type Currency } from '../domain/money'
 import { addDays, daysAgo, weekStart } from '../domain/dates'
@@ -10,7 +10,7 @@ import { CategoryBars, MonthEnd, SafeCard } from './Budget'
 import { OwedOnHome } from './People'
 import { checkInDue } from './Calendar'
 import { StillUsing } from './Subs'
-import { Button, Card, CurrencyToggle, go, LinkRow, Row, Screen, useCurrency, type Section } from '../ui'
+import { Button, Card, CurrencyToggle, go, LinkRow, Row, Screen, useCurrency } from '../ui'
 
 export function Home() {
   const data = useData()
@@ -93,16 +93,6 @@ export function Accounts() {
       <Button onClick={() => go('transfer')}>Move money</Button>
       <LinkRow to="correct" label="Correct my balance" detail="When Pocket and your bank disagree" />
       <LinkRow to="numbers" label="Fix starting balances or budget" />
-    </Screen>
-  )
-}
-
-export function Soon(p: { section: Section; title: ReactNode; text: string; points: string[] }) {
-  return (
-    <Screen section={p.section} title={p.title}>
-      <Card tone="accent"><b>Not here yet</b><p>{p.text}</p></Card>
-      <Card><b>What will live here</b><ul>{p.points.map((x) => <li key={x}>{x}</li>)}</ul></Card>
-      <div className="end"><Button onClick={() => go('home')}>Back to Home</Button></div>
     </Screen>
   )
 }

@@ -23,11 +23,14 @@ friends, loans, debts, reminders, and who owes what on Home. Database version 4.
 shares as an image and as a PDF.
 
 **Stage 5 (0.5.0):** pattern screens (overview, when, where, worth it, triggers, forecast, monthly story as image or PDF),
-exam weeks, one-tap tags on recent purchases. Database version 5. Not yet tested on the phone.
+exam weeks, one-tap tags on recent purchases. Database version 5. Owner's phone test passed.
+
+**Stage 6 (0.6.0):** what if, goals, 48-hour wish list, five challenges, ten lessons. Database version 6. Not yet tested on
+the phone.
 
 ## Next
-1. Learn from the phone test of stage 5.
-2. **Stage 6:** what if, goals, wish list, challenges, lessons.
+1. Learn from the phone test of stage 6.
+2. **Stage 7:** Trip mode and student life.
 
 ## Decisions
 - Balances are never stored: starting balance plus the `postings` of every entry (`src/domain/accounts.ts`).
@@ -75,6 +78,12 @@ exam weeks, one-tap tags on recent purchases. Database version 5. Not yet tested
 - Leaks and "try this week" never point at purchases marked as a need.
 - The forecast uses the everyday pace of the last 28 days, plus bills still to come.
 - `src/picture.ts` draws both the bill and the story.
+- A goal's saved money is only a label (`savedCents`). Labels can never be raised above what Saving holds; if money leaves
+  Saving later, the goals screen says how much is too much.
+- What if never suggests halving a need. A purchase that fits two ideas counts once in the total, with the bigger saving.
+- A no-spend day counts only after the owner confirms it (`quietDays`), because an empty day may just be unlogged.
+- Challenge transfers carry `challengeId`; the jar and round-up totals are worked out from them, never stored.
+- Which "what if" ideas are switched on is kept on the phone only, not in backups.
 
 ## Rules for changes
 - Never edit a published database version: add a new `.version(n)` with an upgrade in `src/db.ts`,

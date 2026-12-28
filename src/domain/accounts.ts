@@ -54,6 +54,8 @@ export interface Entry {
   person?: string
   /** Bill or entry that a payment or write-off belongs to. */
   settles?: string
+  /** Saving challenge a transfer belongs to. */
+  challengeId?: string
 }
 export const MOODS = ['stressed', 'bored', 'exams', 'with friends', 'tired', 'happy'] as const
 export type Mood = (typeof MOODS)[number]

@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState } from 'react'
-import { addEntries } from '../actions'
+import { addEntries, buyWish } from '../actions'
 import { db } from '../db'
 import { ACCOUNT_LABEL, currencyOf } from '../domain/accounts'
 import type { Category } from '../domain/categories'
 import { formatDay } from '../domain/dates'
 import { buildMemory, readLines, type Line } from '../domain/lines'
 import { formatMoney, parseMoney, type Currency } from '../domain/money'
-import { draftFromShortcut, draftProblem, emptyDraft, entryFromDraft, type Draft } from '../domain/purchase'
+import { plainAmount, draftFromShortcut, draftProblem, emptyDraft, entryFromDraft, type Draft } from '../domain/purchase'
 import { useData, useToday } from '../hooks'
 import { run } from '../toast'
-import { Button, Card, Chip, CurrencyToggle, LinkRow, Screen, Segments, Tag, useCurrency } from '../ui'
+import { Button, Card, Chip, CurrencyToggle, go, LinkRow, Screen, Segments, Tag, useCurrency } from '../ui'
+import type { Wish } from '../domain/saving'
 import { PurchaseFields } from './PurchaseFields'
 
 /** The chip shows the amount only when Mom owes part of the price. */
@@ -35,13 +36,14 @@ export function DraftTags({ d, categories, source, hideMom }: { d: Draft; catego
   )
 }
 
-export function Add() {
+export function Add({ param }: { param: string }) {
   const data = useData()
   const today = useToday()
   const [currency, setCurrency] = useCurrency()
-  const [mode, setMode] = useState<'several' | 'one'>('several')
+  const [mode, setMode] = useState<'several' | 'one'>(param.startsWith('wish:') ? 'one' : 'several')
   if (!data) return <Screen section="add" title={<>Add several<br />at once</>}>{null}</Screen>
   const setupDate = data.settings[0]?.setupDate ?? today
+  const wish = data.wishes.find((w) => param === `wish:${w.id}` && w.status === 'waiting')
   return (
     <Screen section="add" title={mode === 'several' ? <>Add several<br />at once</> : <>Add one<br />purchase</>}>
       <CurrencyToggle value={currency} onChange={setCurrency} />
@@ -61,7 +63,7 @@ export function Add() {
       )}
       {mode === 'several'
         ? <Several {...{ data, today, currency, setupDate }} />
-        : <One key={currency} {...{ categories: data.categories, today, currency, setupDate }} />}
+        : <One key={currency} wish={wish?.currency === currency ? wish : undefined} {...{ categories: data.categories, today, currency, setupDate }} />}
       <LinkRow to="money-in" label="Money coming in" />
       <LinkRow to="transfer" label="Move money" detail="Between your own accounts" />
       <LinkRow to="repeats" label="Repeats" detail="One-tap shortcuts, rent and other monthly things" />
@@ -69,8 +71,9 @@ export function Add() {
   )
 }
 
-function One(p: { categories: Category[]; today: string; currency: Currency; setupDate: string }) {
-  const [draft, setDraft] = useState(() => emptyDraft(p.currency, p.today))
+function One(p: { wish?: Wish; categories: Category[]; today: string; currency: Currency; setupDate: string }) {
+  const [draft, setDraft] = useState(() => p.wish
+    ? { ...emptyDraft(p.currency, p.today), amount: plainAmount(p.wish.cents), note: p.wish.name, category: p.wish.category, need: 'want' as const, how: 'planned' as const } : emptyDraft(p.currency, p.today))
   const [tried, setTried] = useState(false)
   const busy = useRef(false)
   const problem = draftProblem(draft, p.today)
@@ -78,7 +81,9 @@ function One(p: { categories: Category[]; today: string; currency: Currency; set
     if (problem) return setTried(true)
     if (busy.current) return
     busy.current = true
-    if (await run('Saved.', () => addEntries(db, [entryFromDraft(draft, crypto.randomUUID(), Date.now())]))) {
+    const e = entryFromDraft(draft, crypto.randomUUID(), Date.now())
+    if (await run('Saved.', () => (p.wish ? buyWish(db, p.wish.id, e, p.today) : addEntries(db, [e])))) {
+      if (p.wish) go('wishes')
       setDraft(emptyDraft(p.currency, p.today))
       setTried(false)
     }

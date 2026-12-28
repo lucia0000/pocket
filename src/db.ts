@@ -4,6 +4,7 @@ import type { Currency } from './domain/money'
 import { localDay } from './domain/dates'
 import type { Bill } from './domain/people'
 import type { ExamWeek } from './domain/patterns'
+import type { Challenge, Goal, OwnIdea, Wish } from './domain/saving'
 import { DEFAULT_CATEGORIES, type Category } from './domain/categories'
 import { REPEAT_DEFAULTS, type Recurring, type Shortcut } from './domain/repeats'
 
@@ -51,7 +52,7 @@ export type DeviceRow =
   | { key: 'attempts'; value: { count: number; waitUntil: number } }
   | { key: 'lastBackupAt'; value: number }
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 export class PocketDb extends Dexie {
   accounts!: EntityTable<Account, 'id'>
@@ -65,6 +66,10 @@ export class PocketDb extends Dexie {
   checkIns!: EntityTable<CheckIn, 'id'>
   bills!: EntityTable<Bill, 'id'>
   examWeeks!: EntityTable<ExamWeek, 'id'>
+  goals!: EntityTable<Goal, 'id'>
+  wishes!: EntityTable<Wish, 'id'>
+  challenges!: EntityTable<Challenge, 'id'>
+  ideas!: EntityTable<OwnIdea, 'id'>
   settings!: EntityTable<Settings, 'id'>
   device!: Table<DeviceRow, string>
 
@@ -93,6 +98,8 @@ export class PocketDb extends Dexie {
     this.version(4).stores({ bills: 'id' })
     // Stage 5: exam weeks.
     this.version(5).stores({ examWeeks: 'id' })
+    // Stage 6: goals, wish list, challenges and own ideas.
+    this.version(6).stores({ goals: 'id', wishes: 'id', challenges: 'id', ideas: 'id' })
   }
 }
 

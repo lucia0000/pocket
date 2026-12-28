@@ -161,7 +161,7 @@ it('backs up and restores bills and debts, and refuses damaged ones', async () =
   expect(bad((x) => delete x.entries.find((e: any) => e.type === 'debt').person)).toThrow()
 })
 it('updating from stage 3 keeps purchases Mom owes, and old backups match', async () => {
-  const { bills: _, examWeeks: __, ...v3 } = await (async () => { await addEntries(d, [buy('a', '10', mom('10'))]); return readAll(d) })()
+  const { bills: _, examWeeks: _2, goals: _3, wishes: _4, challenges: _5, ideas: _6, ...v3 } = await (async () => { await addEntries(d, [buy('a', '10', mom('10'))]); return readAll(d) })()
   const old = new Dexie(`old${n}`)
   old.version(3).stores({
     accounts: 'id', entries: 'id, date, type', budgets: 'id, [currency+month]', settings: 'id', device: 'key',
@@ -170,7 +170,7 @@ it('updating from stage 3 keeps purchases Mom owes, and old backups match', asyn
   for (const [t, rows] of Object.entries(v3)) await old.table(t).bulkAdd(rows)
   old.close()
   const all = await readAll(new PocketDb(`old${n}`))
-  expect(all).toEqual({ ...v3, bills: [], examWeeks: [] })
+  expect(all).toEqual({ ...v3, bills: [], examWeeks: [], goals: [], wishes: [], challenges: [], ideas: [] })
   expect(momOwes(all.entries, all.bills, 'EUR')).toBe(1000)
   expect(parseBackup(JSON.stringify({ app: 'pocket', schema: 3, exportedAt: '2026-01-03T10:00:00.000Z', data: v3 })).data).toEqual(all)
 })

@@ -11,6 +11,7 @@ import {
   needWantTreat, savingsBy, scope, story, trend, weekdays, weeksOfMonth, type Forecast, type Idea, type Scope,
 } from '../domain/patterns'
 import { monthSpent } from '../domain/purchase'
+import { skippedCents } from '../domain/saving'
 import { yearlyCents } from '../domain/repeats'
 import { useData, useFiles, useToday } from '../hooks'
 import { storyDrawing, type StoryDoc } from '../picture'
@@ -486,7 +487,9 @@ function StoryBody({ r, month, nav }: { r: Ready; month: string; nav: ReactNode 
   const unused = data.recurring.filter((x) => x.subscription && x.active && x.unused && currencyOf(x.account) === c)
   // The idea looks at the days up to the end of the month in the story.
   const next = idea(scope(data.entries, c, monthEnd(month) < today ? monthEnd(month) : today, setup.setupDate))
+  const skipped = skippedCents(data.wishes, c, month)
   const wins: [string, string[]][] = [
+    ...(skipped ? [[`Skipped ${money(skipped)} from your wish list`, []] as [string, string[]]] : []),
     ...(t.noSpendDays ? [[`${t.noSpendDays} no-spend ${t.noSpendDays === 1 ? 'day' : 'days'}`, []] as [string, string[]]] : []),
     ...(enough && t.down ? [[`${name(t.down.category)} down ${money(-t.down.diff)} from ${before}`, t.down.ids] as [string, string[]]] : []),
     ...(!t.soFar && t.in > 0 && t.kept > 0 ? [[`You kept ${money(t.kept)}`, []] as [string, string[]]] : []),

@@ -5,7 +5,7 @@ export type Section = 'home' | 'add' | 'patterns' | 'save' | 'people' | 'sorbet'
 const ROUTES = [
   'home', 'add', 'patterns', 'save', 'people', 'accounts', 'settings', 'backup', 'numbers', 'passcode',
   'entries', 'entry', 'money-in', 'split', 'transfer', 'correct', 'repeats', 'shortcut', 'recurring', 'categories', 'budget', 'subs', 'calendar', 'checkin',
-  'bill', 'friend', 'iou', 'when', 'where', 'feel', 'why', 'forecast', 'story', 'behind',
+  'bill', 'friend', 'iou', 'when', 'where', 'feel', 'why', 'forecast', 'story', 'behind', 'whatif', 'goals', 'wishes', 'challenges', 'lessons',
 ] as const
 export type Route = (typeof ROUTES)[number]
 export interface Place { name: Route; param: string }
