@@ -31,3 +31,18 @@ export async function shareFile(file: File): Promise<ShareResult> {
   openFile(file)
   return 'downloaded'
 }
+
+/** Shares plain text, or copies it where there is no share sheet. */
+export async function shareText(text: string): Promise<'shared' | 'copied' | 'cancelled'> {
+  if (navigator.share) {
+    try {
+      await navigator.share({ text })
+      return 'shared'
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled'
+      throw e
+    }
+  }
+  await navigator.clipboard.writeText(text)
+  return 'copied'
+}

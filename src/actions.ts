@@ -2,6 +2,7 @@ import type { PocketDb } from './db'
 import { ACCOUNT_LABEL, balances, currencyOf, type AccountId, type Entry } from './domain/accounts'
 import { addMonths, monthName } from './domain/dates'
 import type { Currency } from './domain/money'
+import { iouEntry, openCents, settlementEntry, type Bill, type NewIou, type NewSettlement } from './domain/people'
 import { advance, entryFromRepeat, REPEAT_DEFAULTS, type Recurring } from './domain/repeats'
 
 /** Every action returns a way to undo it. */
@@ -130,4 +131,55 @@ export async function closeMonth(d: PocketDb, c: Currency, month: string, cents:
       await mark(before)
     })
   })
+}
+
+/** Puts purchases on a new bill, and moves what older bills still had open onto it. */
+export async function makeBill(d: PocketDb, bill: Bill, entryIds: string[], carryIds: string[]): Promise<Undo> {
+  await d.transaction('rw', [d.entries, d.bills], async () => {
+    await d.bills.add(bill)
+    for (const id of entryIds) await d.entries.update(id, { billId: bill.id })
+    for (const id of carryIds) await d.bills.update(id, { carriedTo: bill.id })
+  })
+  return () => removeBill(d, bill.id).then(() => {})
+}
+/** Puts everything back on Mom's list. Refused (null) once there are payments or a later bill took over the rest. */
+export async function removeBill(d: PocketDb, id: string): Promise<Undo | null> {
+  return d.transaction('rw', [d.entries, d.bills], async () => {
+    const bill = await d.bills.get(id)
+    const entries = await d.entries.toArray()
+    if (!bill || bill.carriedTo || entries.some((e) => e.settles === id)) return null
+    const mine = entries.filter((e) => e.billId === id).map((e) => e.id)
+    const older = (await d.bills.toArray()).filter((b) => b.carriedTo === id).map((b) => b.id)
+    for (const e of mine) await d.entries.update(e, { billId: null })
+    for (const b of older) await d.bills.update(b, { carriedTo: null })
+    await d.bills.delete(id)
+    return async () => { await makeBill(d, bill, mine, older) }
+  })
+}
+export async function changeBill(d: PocketDb, id: string, change: Partial<Bill>): Promise<Undo> {
+  const old = await d.bills.get(id)
+  await d.bills.update(id, change)
+  return async () => { if (old) await d.bills.put(old) }
+}
+
+/** Saves payments or write-offs together. Refused (null) if one is more than what is open, for example after a double tap. */
+export async function settle(d: PocketDb, list: NewSettlement[]): Promise<Undo | null> {
+  return d.transaction('rw', [d.entries, d.bills], async () => {
+    const bills = await d.bills.toArray()
+    const added: Entry[] = []
+    for (const s of list) {
+      if (s.cents <= 0 || s.cents > openCents(s.target, s.currency, await d.entries.toArray(), bills)) {
+        await d.entries.bulkDelete(added.map((e) => e.id))
+        return null
+      }
+      const e = settlementEntry(s, newId(), Date.now())
+      await d.entries.add(e)
+      added.push(e)
+    }
+    return () => d.entries.bulkDelete(added.map((e) => e.id))
+  })
+}
+export async function saveIou(d: PocketDb, n: NewIou, old?: Entry): Promise<Undo> {
+  const e = iouEntry(n, old?.id ?? newId(), Date.now(), old)
+  return old ? replaceEntry(d, e) : addEntries(d, [e])
 }

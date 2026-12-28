@@ -12,7 +12,7 @@ export interface Posting {
   account: AccountId
   cents: number
 }
-export type EntryType = 'purchase' | 'money-in' | 'transfer' | 'adjustment' | 'payback' | 'loan' | 'debt'
+export type EntryType = 'purchase' | 'money-in' | 'transfer' | 'adjustment' | 'payback' | 'repayment' | 'write-off' | 'loan' | 'debt'
 export interface Entry {
   id: string
   type: EntryType
@@ -48,6 +48,12 @@ export interface Entry {
   recurringId?: string
   /** Day a repeat was confirmed; its own date is the day it was due. */
   confirmedOn?: string
+  /** Bill for Mom this purchase is on. */
+  billId?: string | null
+  /** Friend (or Mom) on a loan, a debt, or a payment. */
+  person?: string
+  /** Bill or entry that a payment or write-off belongs to. */
+  settles?: string
 }
 export const MOODS = ['stressed', 'bored', 'exams', 'with friends', 'tired', 'happy'] as const
 export type Mood = (typeof MOODS)[number]

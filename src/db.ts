@@ -2,6 +2,7 @@ import Dexie, { type EntityTable, type Table } from 'dexie'
 import { makeAccounts, type Account, type AccountId, type Entry } from './domain/accounts'
 import type { Currency } from './domain/money'
 import { localDay } from './domain/dates'
+import type { Bill } from './domain/people'
 import { DEFAULT_CATEGORIES, type Category } from './domain/categories'
 import { REPEAT_DEFAULTS, type Recurring, type Shortcut } from './domain/repeats'
 
@@ -49,7 +50,7 @@ export type DeviceRow =
   | { key: 'attempts'; value: { count: number; waitUntil: number } }
   | { key: 'lastBackupAt'; value: number }
 
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 export class PocketDb extends Dexie {
   accounts!: EntityTable<Account, 'id'>
@@ -61,6 +62,7 @@ export class PocketDb extends Dexie {
   limits!: EntityTable<Limit, 'id'>
   quietDays!: EntityTable<QuietDay, 'id'>
   checkIns!: EntityTable<CheckIn, 'id'>
+  bills!: EntityTable<Bill, 'id'>
   settings!: EntityTable<Settings, 'id'>
   device!: Table<DeviceRow, string>
 
@@ -85,6 +87,8 @@ export class PocketDb extends Dexie {
         await tx.table('recurring').toCollection().modify((r) => { Object.assign(r, { ...REPEAT_DEFAULTS, ...r }) })
         await tx.table('settings').toCollection().modify((s) => { Object.assign(s, { ...SETTINGS_DEFAULTS, ...s }) })
       })
+    // Stage 4: bills. New fields on entries are optional, so nothing saved needs to change.
+    this.version(4).stores({ bills: 'id' })
   }
 }
 

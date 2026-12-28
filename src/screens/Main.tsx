@@ -7,6 +7,7 @@ import { askStillUsing, dueRepeats } from '../domain/repeats'
 import { useData, useLastBackup, useToday } from '../hooks'
 import { DueCard } from './Repeats'
 import { CategoryBars, MonthEnd, SafeCard } from './Budget'
+import { OwedOnHome } from './People'
 import { checkInDue } from './Calendar'
 import { StillUsing } from './Subs'
 import { Button, Card, CurrencyToggle, go, LinkRow, Row, Screen, useCurrency, type Section } from '../ui'
@@ -38,6 +39,7 @@ export function Home() {
       )}
       {unsure && <StillUsing key={unsure.id} r={unsure} today={today} />}
       {goal && <Card><small>This week’s goal</small><b>{goal}</b></Card>}
+      <OwedOnHome data={data} currency={currency} />
       <CategoryBars data={data} currency={currency} today={today} />
       {(age === null || age >= 7) && (
         <a className="card pastel soft link-row" href="#/backup">

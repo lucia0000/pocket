@@ -5,11 +5,13 @@ import { ACCOUNT_LABEL, currencyOf, type Entry } from '../domain/accounts'
 import type { Category } from '../domain/categories'
 import { formatDay } from '../domain/dates'
 import { formatMoney, parseMoney } from '../domain/money'
+import { billName, settledCents } from '../domain/people'
 import { draftFromEntry, draftProblem, entryFromDraft, ownCost, plainAmount } from '../domain/purchase'
 import { NO_FILTERS, searchEntries, TAGS, type Filters, type When } from '../domain/search'
 import { useData, useToday } from '../hooks'
 import { run, toast } from '../toast'
 import { Button, Card, go, goBack, MoneyField, Row, Screen, SelectField, TextField } from '../ui'
+import { IouForm, SettlementForm } from './People'
 import { accountOptions, PurchaseFields } from './PurchaseFields'
 import { MoneyInFields, moneyInProblem, TransferFields, transferProblem, type MoneyInText, type TransferText } from './Money'
 
@@ -26,6 +28,15 @@ function describe(e: Entry, categories: Category[]): { amount: string; detail: s
   if (e.type === 'transfer') {
     const [out, into] = e.postings
     return { amount: formatMoney(-out!.cents, currencyOf(out!.account)), detail: `${ACCOUNT_LABEL[out!.account]} → ${ACCOUNT_LABEL[into!.account]}` }
+  }
+  if (e.type !== 'money-in' && e.type !== 'adjustment') {
+    const money = formatMoney(e.amountCents!, currencyOf(e.account!))
+    const before = e.beforeStart ? ' · before setup' : ''
+    if (e.type === 'payback') return { amount: `+${money}`, detail: `Paid back to you · ${ACCOUNT_LABEL[e.account!]}` }
+    if (e.type === 'repayment') return { amount: `−${money}`, detail: `You paid back · ${ACCOUNT_LABEL[e.account!]}` }
+    if (e.type === 'loan') return { amount: `−${money}`, detail: `Lent to ${e.person}${before}` }
+    if (e.type === 'debt') return { amount: money, detail: `${categories.find((x) => x.id === e.category)?.name ?? 'No category'} · ${e.person} paid for you` }
+    return { amount: money, detail: 'Written off · your own cost' }
   }
   const p = e.postings[0]!
   return { amount: `${p.cents > 0 ? '+' : ''}${formatMoney(p.cents, currencyOf(p.account))}`, detail: `${e.type === 'money-in' ? 'Money in' : 'Correction'} · ${ACCOUNT_LABEL[p.account]}` }
@@ -115,9 +126,20 @@ function EditEntry({ e, data, today }: { e: Entry; data: NonNullable<ReturnType<
   const [fix, setFix] = useState(plainAmount(e.postings[0]?.cents ?? 0))
   const [problem, setProblem] = useState<string | null>(null)
 
+  const paid = settledCents(data.entries, e.id)
+  const bill = e.type === 'purchase' && e.payback?.who === 'mom' ? data.bills.find((b) => b.id === e.billId) : undefined
+  /** Money a friend already paid must stay attached to something that is at least that big. */
+  const clash = (next: Entry) =>
+    paid > 0 && (next.payback?.who !== 'friend' || next.payback.cents < paid || currencyOf(next.account!) !== currencyOf(e.account!))
+      ? `${e.payback?.name} already settled ${formatMoney(paid, currencyOf(e.account!))}. Delete that payment first, or keep at least that much` : null
   const build = (): Entry | string => {
     const now = Date.now()
-    if (e.type === 'purchase') return draftProblem(draft, today) ?? entryFromDraft(draft, e.id, now, e)
+    if (e.type === 'purchase') {
+      const typed = draftProblem(draft, today)
+      if (typed) return typed
+      const next = entryFromDraft(draft, e.id, now, e)
+      return clash(next) ?? next
+    }
     if (e.type === 'money-in') return moneyInProblem(income, today) ?? moneyInEntry({ ...income, cents: parseMoney(income.amount)! }, e, now)
     if (e.type === 'transfer') return transferProblem(move, today) ?? transferEntry({ ...move, outCents: parseMoney(move.out)!, inCents: parseMoney(move.into) ?? 0 }, e, now)
     const cents = parseMoney(fix)
@@ -128,7 +150,9 @@ function EditEntry({ e, data, today }: { e: Entry; data: NonNullable<ReturnType<
     if (typeof next === 'string') return setProblem(next)
     if (await run('Changes saved.', () => replaceEntry(db, next))) goBack('entries')
   }
-  const remove = async () => { if (await run('Deleted.', () => deleteEntry(db, e.id))) goBack('entries') }
+  const remove = async () => {
+    if (paid > 0) return setProblem('Payments belong to this. Delete those first')
+    if (await run('Deleted.', () => deleteEntry(db, e.id))) goBack('entries') }
   const shortcut = async () => {
     const amountCents = parseMoney(draft.amount)
     if (!amountCents || amountCents <= 0 || !draft.note.trim()) return toast('A shortcut needs a name and an amount.')
@@ -136,25 +160,31 @@ function EditEntry({ e, data, today }: { e: Entry; data: NonNullable<ReturnType<
     await run('Shortcut added to the Add screen.', async () => { await db.shortcuts.add(s); return () => db.shortcuts.delete(s.id) })
   }
   return (
-    <Screen section="add" back="entries" title={{ purchase: 'Purchase', 'money-in': 'Money in', transfer: 'Transfer', adjustment: 'Correction' }[e.type as string] ?? 'Entry'}>
-      <Card>
-        {e.type === 'purchase' && <PurchaseFields open draft={draft} onChange={setDraft} categories={data.categories} today={today} setupDate={data.settings[0]?.setupDate ?? today} />}
-        {e.type === 'money-in' && (
+    <Screen section="add" back="entries" title={{ purchase: 'Purchase', 'money-in': 'Money in', transfer: 'Transfer', adjustment: 'Correction', payback: 'Paid back', repayment: 'Paid back', 'write-off': 'Written off', loan: 'Money lent', debt: 'A friend paid' }[e.type as string] ?? 'Entry'}>
+      {bill && <Card tone="soft"><p>This is on Mom’s {billName(bill)}. Changes here change that bill too.</p><Button quiet onClick={() => go('bill', bill.id)}>Open the bill</Button></Card>}
+      {e.type === 'loan' || e.type === 'debt' ? <IouForm data={data} old={e} onSaved={() => goBack('entries')} />
+        : e.settles ? <SettlementForm e={e} data={data} /> : (
           <>
-            <MoneyInFields value={income} onChange={setIncome} today={today} />
-            {!!e.setAsideCents && <Row label="Set aside for bills" value={formatMoney(e.setAsideCents, currencyOf(e.account!))} />}
+          <Card>
+            {e.type === 'purchase' && <PurchaseFields open draft={draft} onChange={setDraft} categories={data.categories} today={today} setupDate={data.settings[0]?.setupDate ?? today} />}
+            {e.type === 'money-in' && (
+              <>
+                <MoneyInFields value={income} onChange={setIncome} today={today} />
+                {!!e.setAsideCents && <Row label="Set aside for bills" value={formatMoney(e.setAsideCents, currencyOf(e.account!))} />}
+              </>
+            )}
+            {e.type === 'transfer' && <TransferFields value={move} onChange={setMove} today={today} />}
+            {e.type === 'adjustment' && (
+              <>
+                <p>A correction to {ACCOUNT_LABEL[e.postings[0]!.account]}. It isn’t spending or income.</p>
+                <MoneyField label="Added or taken away" currency={currencyOf(e.postings[0]!.account)} value={fix} onChange={setFix} allowNegative />
+              </>
+            )}
+          </Card>
+          <Button onClick={() => void save()}>Save changes</Button>
           </>
         )}
-        {e.type === 'transfer' && <TransferFields value={move} onChange={setMove} today={today} />}
-        {e.type === 'adjustment' && (
-          <>
-            <p>A correction to {ACCOUNT_LABEL[e.postings[0]!.account]}. It isn’t spending or income.</p>
-            <MoneyField label="Added or taken away" currency={currencyOf(e.postings[0]!.account)} value={fix} onChange={setFix} allowNegative />
-          </>
-        )}
-      </Card>
       {problem && <p role="alert" className="note">{problem}.</p>}
-      <Button onClick={() => void save()}>Save changes</Button>
       {e.type === 'purchase' && <Button quiet onClick={() => void shortcut()}>Make a one-tap shortcut</Button>}
       {e.type === 'money-in' && !e.account!.endsWith('saving') && <Button quiet onClick={() => go('split', e.id)}>Split this money</Button>}
       <Button quiet onClick={() => void remove()}>Delete</Button>

@@ -2,6 +2,7 @@ import { ACCOUNT_IDS, MOODS, TIMES, type Account, type Entry } from './domain/ac
 import { DEFAULT_CATEGORIES, type Category } from './domain/categories'
 import { REPEAT_DEFAULTS, type Recurring, type Shortcut } from './domain/repeats'
 import { SCHEMA_VERSION, SETTINGS_DEFAULTS, type Budget, type CheckIn, type Limit, type PocketDb, type QuietDay, type Settings } from './db'
+import type { Bill } from './domain/people'
 import { isDay, localDay } from './domain/dates'
 
 export interface BackupData {
@@ -15,6 +16,7 @@ export interface BackupData {
   limits: Limit[]
   quietDays: QuietDay[]
   checkIns: CheckIn[]
+  bills: Bill[]
 }
 export interface Backup {
   app: 'pocket'
@@ -23,7 +25,7 @@ export interface Backup {
   data: BackupData
 }
 
-const tables = (d: PocketDb) => [d.accounts, d.entries, d.budgets, d.settings, d.categories, d.shortcuts, d.recurring, d.limits, d.quietDays, d.checkIns]
+const tables = (d: PocketDb) => [d.accounts, d.entries, d.budgets, d.settings, d.categories, d.shortcuts, d.recurring, d.limits, d.quietDays, d.checkIns, d.bills]
 
 export async function readAll(d: PocketDb): Promise<BackupData> {
   return d.transaction('r', tables(d), async () => ({
@@ -37,6 +39,7 @@ export async function readAll(d: PocketDb): Promise<BackupData> {
     limits: await d.limits.toArray(),
     quietDays: await d.quietDays.toArray(),
     checkIns: await d.checkIns.toArray(),
+    bills: await d.bills.toArray(),
   }))
 }
 
@@ -56,7 +59,7 @@ const text = (v: unknown) => typeof v === 'string'
 const matches = (v: unknown, re: RegExp) => typeof v === 'string' && re.test(v)
 const currency = (v: unknown) => v === 'EUR' || v === 'USD'
 const known = (v: unknown) => (ACCOUNT_IDS as unknown[]).includes(v)
-const TYPES = ['purchase', 'money-in', 'transfer', 'adjustment', 'payback', 'loan', 'debt']
+const TYPES = ['purchase', 'money-in', 'transfer', 'adjustment', 'payback', 'repayment', 'write-off', 'loan', 'debt']
 const day = (v: unknown) => typeof v === 'string' && isDay(v)
 const month = (v: unknown) => matches(v, /^\d{4}-(0[1-9]|1[0-2])$/)
 const flag = (v: unknown) => typeof v === 'boolean'
@@ -72,9 +75,12 @@ const tagsOk = (e: Row) =>
   ['treat', 'social', 'subscription', 'refundDue', 'leaveOut', 'beforeStart'].every((k) => optional(e[k], flag)) &&
   optional(e.refundCents, positive) && optional(e.setAsideCents, positive) &&
   optional(e.recurringId, text) && optional(e.confirmedOn, day) &&
+  optional(e.billId, text) && optional(e.person, text) && optional(e.settles, text) &&
   optional(e.payback, (p) => isRow(p) && oneOf(['mom', 'friend'])(p.who) && text(p.name) && positive(p.cents)) &&
-  // Purchases and money in always carry their amount and account.
-  (!['purchase', 'money-in'].includes(e.type as string) || (positive(e.amountCents) && known(e.account)))
+  // Only transfers and corrections do without an amount and an account.
+  (['transfer', 'adjustment'].includes(e.type as string) || (positive(e.amountCents) && known(e.account))) &&
+  (!['loan', 'debt'].includes(e.type as string) || text(e.person)) &&
+  (!['payback', 'repayment', 'write-off'].includes(e.type as string) || (text(e.person) && text(e.settles)))
 
 const shortcutOk = (r: Row) =>
   text(r.id) && text(r.note) && positive(r.amountCents) && known(r.account) && optional(r.category, text) && optional(r.need, need)
@@ -90,6 +96,7 @@ function upgrade(data: Row, schema: number): Row {
       recurring: fill(out.recurring, REPEAT_DEFAULTS), settings: fill(out.settings, SETTINGS_DEFAULTS),
     }
   }
+  if (schema < 4) out = { ...out, bills: [] }
   return out
 }
 const uniqueIds = (rows: Row[]) => new Set(rows.map((r) => r.id)).size === rows.length
@@ -110,9 +117,9 @@ export function parseBackup(fileText: string): Backup {
     throw new Error('This backup has no valid date.')
 
   const data = upgrade(raw.data, raw.schema as number)
-  const { accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns } = data
+  const { accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns, bills } = data
   const ok =
-    [accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns].every((t) => Array.isArray(t) && t.every(isRow) && uniqueIds(t)) &&
+    [accounts, entries, budgets, settings, categories, shortcuts, recurring, limits, quietDays, checkIns, bills].every((t) => Array.isArray(t) && t.every(isRow) && uniqueIds(t)) &&
     (accounts as Row[]).length === 4 &&
     (accounts as Row[]).every(
       (a) =>
@@ -147,7 +154,11 @@ export function parseBackup(fileText: string): Backup {
     ) &&
     (limits as Row[]).every((l) => text(l.id) && currency(l.currency) && text(l.category) && positive(l.cents)) &&
     (quietDays as Row[]).every((q) => day(q.id)) &&
-    (checkIns as Row[]).every((c) => day(c.id) && text(c.goal) && cents(c.doneAt))
+    (checkIns as Row[]).every((c) => day(c.id) && text(c.goal) && cents(c.doneAt)) &&
+    (bills as Row[]).every(
+      (b) => text(b.id) && month(b.month) && day(b.createdOn) && cents(b.createdAt) && optional(b.sentOn, day) &&
+        text(b.from) && text(b.thanks) && optional(b.carriedTo, text),
+    )
   if (!ok) throw new Error('Part of this backup is missing or damaged. Nothing was changed.')
   return { ...raw, data } as unknown as Backup
 }
@@ -166,5 +177,6 @@ export async function restoreBackup(d: PocketDb, b: Backup) {
     await d.limits.bulkAdd(b.data.limits)
     await d.quietDays.bulkAdd(b.data.quietDays)
     await d.checkIns.bulkAdd(b.data.checkIns)
+    await d.bills.bulkAdd(b.data.bills)
   })
 }

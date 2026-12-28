@@ -14,6 +14,9 @@ export const TAGS: [string, string, (e: Entry) => boolean][] = [
   ['subscription', 'Subscription', (e) => !!e.subscription], ['refund', 'Refund due', (e) => !!e.refundDue],
   ['left-out', 'Left out of budget', (e) => !!e.leaveOut],
   ['money-in', 'Money in', (e) => e.type === 'money-in'], ['transfer', 'Transfer', (e) => e.type === 'transfer'],
+  ['payback', 'Paid back to me', (e) => e.type === 'payback'], ['repayment', 'I paid back', (e) => e.type === 'repayment'],
+  ['loan', 'Lent', (e) => e.type === 'loan'], ['debt', 'A friend paid', (e) => e.type === 'debt'],
+  ['write-off', 'Written off', (e) => e.type === 'write-off'],
   ['adjustment', 'Balance correction', (e) => e.type === 'adjustment'],
 ]
 
@@ -23,10 +26,10 @@ export function searchEntries(entries: Entry[], f: Filters, today: string): Entr
   const month = f.when === 'month' ? today.slice(0, 7) : f.when === 'last-month' ? addMonths(`${today.slice(0, 7)}-01`, -1).slice(0, 7) : ''
   return entries
     .filter((e) => {
-      const name = plainNote(`${e.note} ${e.payback?.name ?? ''}`)
+      const name = plainNote(`${e.note} ${e.payback?.name ?? ''} ${e.person ?? ''}`)
       return words.every((w) => name.includes(w)) && e.date.startsWith(month) &&
         (f.when !== 'custom' || ((!f.from || e.date >= f.from) && (!f.to || e.date <= f.to))) &&
-        (!f.category || (e.type === 'purchase' && (f.category === 'none' ? !e.category : e.category === f.category))) &&
+        (!f.category || (['purchase', 'debt', 'write-off'].includes(e.type) && (f.category === 'none' ? !e.category : e.category === f.category))) &&
         (!f.account || e.account === f.account || e.postings.some((p) => p.account === (f.account as AccountId))) &&
         (!tag || tag(e))
     })

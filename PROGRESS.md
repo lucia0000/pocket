@@ -16,11 +16,14 @@ Owner's phone test passed.
 
 **Stage 3 (0.3.0):** "Mom owes" next to need/want, safe to spend today, budget and category limits, month end,
 subscriptions with free trials, repeats every few weeks, months or years, calendar reminders, calendar, Sunday check-in.
-Database version 3. Not yet tested on the phone.
+Database version 3. Owner's phone test passed: update kept the balances, calendar reminders work.
+
+**Stage 4 (0.4.0):** Mom's list and bill (image, PDF, text), partial paybacks, leftovers carried over, write-offs,
+friends, loans, debts, reminders, and who owes what on Home. Database version 4. Not yet tested on the phone.
 
 ## Next
-1. Learn from the phone test of stage 3.
-2. **Stage 4:** Mom's list and bill, friends, partial payback.
+1. Learn from the phone test of stage 4.
+2. **Stage 5:** all pattern screens.
 
 ## Decisions
 - Balances are never stored: starting balance plus the `postings` of every entry (`src/domain/accounts.ts`).
@@ -54,6 +57,13 @@ Database version 3. Not yet tested on the phone.
 - Month end keeps back money for last month's unconfirmed bills. While it waits for an answer, the "Spending is lower
   than your budget" warning is hidden, because it suggests the opposite move.
 - The calendar test screen is gone; real reminders replaced it.
+- A bill stores no amounts. Its lines are the purchases with its `billId`, plus what is left on bills whose `carriedTo`
+  points at it, so changing a purchase changes its bill.
+- Payments and write-offs are entries with `settles` (a bill or an entry id). They can't be more than what is open.
+- A purchase, loan or debt with payments can't be deleted until those payments are.
+- The PDF pages are pictures (`src/pdf.ts`), which avoids a PDF library. Text in the PDF can't be selected.
+- Bill files are made before the tap, because iPhones only open the share sheet straight after one.
+- People are matched by name, ignoring capitals and extra spaces.
 
 ## Rules for changes
 - Never edit a published database version: add a new `.version(n)` with an upgrade in `src/db.ts`,

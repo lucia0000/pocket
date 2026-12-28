@@ -81,6 +81,7 @@ export function entryFromDraft(d: Draft, id: string, now: number, old?: Entry): 
       : null,
     subscription: d.subscription, refundDue: d.refundDue, refundCents, leaveOut: d.leaveOut, beforeStart: d.beforeStart,
     ...(old?.recurringId ? { recurringId: old.recurringId } : {}), ...(old?.confirmedOn ? { confirmedOn: old.confirmedOn } : {}),
+    ...(old?.billId && d.payback?.who === 'mom' ? { billId: old.billId } : {}),
     createdAt: old?.createdAt ?? now, updatedAt: now,
   }
 }
@@ -89,9 +90,12 @@ export const draftFromShortcut = (s: Shortcut, today: string): Draft => ({
   category: s.category, need: s.need,
 })
 
-/** What a purchase really cost me: the price minus what others pay and what the shop returned. */
+/**
+ * What something really cost me: the price minus what others pay and what the shop returned.
+ * A debt is my spending on the day a friend paid for me; money I give up on counts on the day I write it off.
+ */
 export const ownCost = (e: Entry): number =>
-  e.type === 'purchase' ? (e.amountCents ?? 0) - (e.payback?.cents ?? 0) - (e.refundCents ?? 0) : 0
+  e.type === 'debt' || e.type === 'write-off' ? (e.amountCents ?? 0) : e.type === 'purchase' ? (e.amountCents ?? 0) - (e.payback?.cents ?? 0) - (e.refundCents ?? 0) : 0
 
 const inMonth = (e: Entry, c: Currency, month: string) =>
   e.date.startsWith(month) && e.account !== undefined && currencyOf(e.account) === c
@@ -111,6 +115,6 @@ export const monthIn = (entries: Entry[], c: Currency, month: string): number =>
 export function categoryTotals(entries: Entry[], c: Currency, month: string): [string | null, number][] {
   const out = new Map<string | null, number>()
   for (const e of entries)
-    if (e.type === 'purchase' && inMonth(e, c, month)) out.set(e.category ?? null, (out.get(e.category ?? null) ?? 0) + ownCost(e))
+    if (['purchase', 'debt', 'write-off'].includes(e.type) && inMonth(e, c, month)) out.set(e.category ?? null, (out.get(e.category ?? null) ?? 0) + ownCost(e))
   return [...out].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
 }

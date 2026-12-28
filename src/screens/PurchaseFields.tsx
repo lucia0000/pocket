@@ -3,6 +3,7 @@ import { ACCOUNT_IDS, ACCOUNT_LABEL, currencyOf, MOODS, TIMES, type AccountId } 
 import type { Category } from '../domain/categories'
 import { formatMoney, parseMoney } from '../domain/money'
 import { plainAmount, type Draft } from '../domain/purchase'
+import { NameField } from './People'
 import { Chip, Choice, MoneyField, Row, SelectField, TextField } from '../ui'
 
 export const accountOptions = ACCOUNT_IDS.map((id): [string, string] => [id, ACCOUNT_LABEL[id]])
@@ -41,7 +42,7 @@ export function PurchaseFields(p: {
       {d.payback && (
         <>
           {d.payback.who === 'friend' && (
-            <TextField label="Friend’s name" value={d.payback.name} onChange={(name) => set({ payback: { ...d.payback!, name } })} />
+            <NameField value={d.payback.name} onChange={(name) => set({ payback: { ...d.payback!, name } })} />
           )}
           <div className="chips">
             <Chip on={d.payback.amount === d.amount} onClick={() => set({ payback: { ...d.payback!, amount: d.amount } })}>All</Chip>

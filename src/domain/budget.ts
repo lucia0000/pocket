@@ -34,7 +34,7 @@ export function safeToSpend(budget: number, entries: Entry[], rows: Recurring[],
   const spent = monthSpent(entries, c, month, s)
   // A bill confirmed today was already set aside, so it counts as spent before today.
   const isToday = (e: Entry) =>
-    e.type === 'purchase' && e.date === today && !e.recurringId && !e.leaveOut && !e.beforeStart && currencyOf(e.account!) === c
+    isBuy(e) && e.date === today && !e.leaveOut && !e.beforeStart && currencyOf(e.account!) === c
   const spentToday = entries.filter(isToday).reduce((sum, e) => sum + ownCost(e), 0)
   const upcoming = upcomingCents(rows, c, today)
   const daysLeft = daysBetween(today, monthEnd(month)) + 1
@@ -59,7 +59,8 @@ export function monthEndSuggestion(
   return { month, cents: Math.max(0, Math.min(budget - monthSpent(entries, c, month, s) - open, spendingBalance)) }
 }
 
-const isBuy = (e: Entry) => e.type === 'purchase' && !e.recurringId
+/** Something I bought, or that a friend paid for me. Not a bill. */
+const isBuy = (e: Entry) => (e.type === 'purchase' || e.type === 'debt') && !e.recurringId
 /** Everyday spending between two days, both included. Bills are left out. */
 export const spentBetween = (entries: Entry[], c: Currency, from: string, to: string): number =>
   entries.reduce((sum, e) => (isBuy(e) && e.date >= from && e.date <= to && currencyOf(e.account!) === c ? sum + ownCost(e) : sum), 0)

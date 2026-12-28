@@ -14,6 +14,7 @@ import { EditRepeat, Repeats } from './screens/Repeats'
 import { BudgetScreen } from './screens/Budget'
 import { CalendarScreen, CheckInScreen } from './screens/Calendar'
 import { Subscriptions } from './screens/Subs'
+import { BillScreen, FriendScreen, NewIouScreen, People } from './screens/People'
 import { Categories } from './screens/Categories'
 import { Accounts, Home, Soon } from './screens/Main'
 import { BackupScreen, Numbers, Passcode, Settings } from './screens/Settings'
@@ -23,6 +24,7 @@ const TABS: [Route, string, Section][] = [
   ['home', 'Home', 'home'], ['add', 'Add', 'add'], ['patterns', 'Patterns', 'patterns'], ['save', 'Save', 'save'], ['people', 'People', 'people'],
 ]
 
+const UNDER_PEOPLE: Route[] = ['people', 'bill', 'friend', 'iou']
 const UNDER_ADD: Route[] = ['add', 'entry', 'money-in', 'split', 'transfer', 'repeats', 'shortcut', 'recurring', 'categories']
 
 function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) {
@@ -52,8 +54,10 @@ function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) 
       points={['When and where you spend', 'What was worth it', 'Where the month is heading']} />
     case 'save': return <Soon section="save" title={<>Saving<br />ideas</>} text="This part comes after patterns."
       points={['What if you…', 'Goals and a wish list', 'Challenges and short lessons']} />
-    case 'people': return <Soon section="people" title={<>Mom and<br />friends</>} text="This part comes next. Purchases you mark “Mom owes” are already being kept for it."
-      points={['Mom’s list and her bill', 'Who owes you, and whom you owe', 'Paying back in parts']} />
+    case 'people': return <People param={place.param} />
+    case 'bill': return <BillScreen id={place.param} />
+    case 'friend': return <FriendScreen id={place.param} />
+    case 'iou': return <NewIouScreen param={place.param} />
   }
 }
 
@@ -115,7 +119,7 @@ export function App() {
         <p className="note">Backups don’t include a passcode, so choose a new one.</p>
       </Screen>
     )
-  const tab = UNDER_ADD.includes(route) ? 'add' : (TABS.find(([r]) => r === route)?.[0] ?? 'home')
+  const tab = UNDER_ADD.includes(route) ? 'add' : UNDER_PEOPLE.includes(route) ? 'people' : (TABS.find(([r]) => r === route)?.[0] ?? 'home')
   const section = route === 'subs' ? 'sorbet' : TABS.find(([r]) => r === tab)![2]
   return (
     <>
