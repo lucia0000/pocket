@@ -1,4 +1,4 @@
-import { ACCOUNT_IDS, type AccountId } from '../domain/accounts'
+import { ACCOUNT_IDS, ACCOUNT_LABEL, type AccountId } from '../domain/accounts'
 import { CURRENCIES, type Currency } from '../domain/money'
 import type { SetupNumbers } from '../db'
 import { Card, MoneyField, readAmount } from '../ui'
@@ -28,9 +28,6 @@ export function toNumbers(t: NumberTexts): SetupNumbers | null {
   return all.includes(null) ? null : ({ start, budget, spent } as SetupNumbers)
 }
 
-const ACCOUNT_LABEL: Record<AccountId, string> = {
-  'eur-spending': '€ Spending', 'eur-saving': '€ Saving', 'usd-spending': '$ Spending', 'usd-saving': '$ Saving',
-}
 type Props = { value: NumberTexts; onChange: (t: NumberTexts) => void }
 
 export const BalanceFields = ({ value, onChange }: Props) => (

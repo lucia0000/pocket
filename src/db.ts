@@ -2,6 +2,8 @@ import Dexie, { type EntityTable, type Table } from 'dexie'
 import { makeAccounts, type Account, type AccountId, type Entry } from './domain/accounts'
 import type { Currency } from './domain/money'
 import { localDay } from './domain/dates'
+import { DEFAULT_CATEGORIES, type Category } from './domain/categories'
+import type { Recurring, Shortcut } from './domain/repeats'
 
 /** The monthly budget from `month` (YYYY-MM) onwards, until a later row replaces it. */
 export interface Budget {
@@ -29,12 +31,15 @@ export type DeviceRow =
   | { key: 'attempts'; value: { count: number; waitUntil: number } }
   | { key: 'lastBackupAt'; value: number }
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 export class PocketDb extends Dexie {
   accounts!: EntityTable<Account, 'id'>
   entries!: EntityTable<Entry, 'id'>
   budgets!: EntityTable<Budget, 'id'>
+  categories!: EntityTable<Category, 'id'>
+  shortcuts!: EntityTable<Shortcut, 'id'>
+  recurring!: EntityTable<Recurring, 'id'>
   settings!: EntityTable<Settings, 'id'>
   device!: Table<DeviceRow, string>
 
@@ -48,6 +53,10 @@ export class PocketDb extends Dexie {
       settings: 'id',
       device: 'key',
     })
+    // Stage 2: only adds tables. Everything already saved stays as it is.
+    this.version(2)
+      .stores({ categories: 'id', shortcuts: 'id', recurring: 'id' })
+      .upgrade((tx) => tx.table('categories').bulkPut(DEFAULT_CATEGORIES))
   }
 }
 
@@ -73,7 +82,8 @@ export function budgetFor(budgets: Budget[], currency: Currency, month: string):
 
 /** First run: everything is written together, or not at all. */
 export async function completeSetup(d: PocketDb, n: SetupNumbers, passcode: PasscodeRecord, today = localDay()) {
-  await d.transaction('rw', [d.accounts, d.budgets, d.settings, d.device], async () => {
+  await d.transaction('rw', [d.accounts, d.budgets, d.settings, d.device, d.categories], async () => {
+    await d.categories.bulkPut(DEFAULT_CATEGORIES)
     await d.accounts.bulkPut(makeAccounts(n.start))
     await d.budgets.bulkPut([
       budgetRow('EUR', today.slice(0, 7), n.budget.EUR),

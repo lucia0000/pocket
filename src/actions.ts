@@ -1,0 +1,110 @@
+import type { PocketDb } from './db'
+import { ACCOUNT_LABEL, balances, currencyOf, type AccountId, type Entry } from './domain/accounts'
+import { addMonths } from './domain/dates'
+import { advance, entryFromRepeat, type Recurring } from './domain/repeats'
+
+/** Every action returns a way to undo it. */
+export type Undo = () => Promise<void>
+const newId = () => crypto.randomUUID()
+
+export async function addEntries(d: PocketDb, list: Entry[]): Promise<Undo> {
+  await d.entries.bulkAdd(list)
+  return () => d.entries.bulkDelete(list.map((e) => e.id))
+}
+export async function replaceEntry(d: PocketDb, next: Entry): Promise<Undo> {
+  const old = await d.entries.get(next.id)
+  await d.entries.put(next)
+  return async () => { if (old) await d.entries.put(old) }
+}
+export async function deleteEntry(d: PocketDb, id: string): Promise<Undo> {
+  const old = await d.entries.get(id)
+  await d.entries.delete(id)
+  return async () => { if (old) await d.entries.put(old) }
+}
+
+export interface MoneyIn { cents: number; source: string; date: string; account: AccountId }
+export const moneyInEntry = (m: MoneyIn, old?: Entry, now = Date.now()): Entry => ({
+  ...old, id: old?.id ?? newId(), type: 'money-in', date: m.date, note: m.source.trim(), amountCents: m.cents, account: m.account,
+  postings: [{ account: m.account, cents: m.cents }], createdAt: old?.createdAt ?? now, updatedAt: now,
+})
+export const monthlyMoneyIn = (m: MoneyIn): Recurring => {
+  const day = Number(m.date.slice(8, 10))
+  return {
+    id: newId(), kind: 'money-in', note: m.source.trim(), amountCents: m.cents, account: m.account, category: null, need: null,
+    nextDate: addMonths(m.date, 1, day), day, active: true, snoozedOn: null,
+  }
+}
+export async function addMoneyIn(d: PocketDb, m: MoneyIn, monthly: boolean): Promise<{ id: string; undo: Undo }> {
+  const e = moneyInEntry(m)
+  const r = monthly ? monthlyMoneyIn(m) : null
+  await d.transaction('rw', [d.entries, d.recurring], async () => {
+    await d.entries.add(e)
+    if (r) await d.recurring.add(r)
+  })
+  return {
+    id: e.id,
+    undo: () => d.transaction('rw', [d.entries, d.recurring], async () => {
+      await d.entries.delete(e.id)
+      if (r) await d.recurring.delete(r.id)
+    }),
+  }
+}
+
+export interface Transfer { from: AccountId; to: AccountId; outCents: number; inCents: number; date: string; note: string }
+export const transferEntry = (t: Transfer, old?: Entry, now = Date.now()): Entry => ({
+  id: old?.id ?? newId(), type: 'transfer', date: t.date, note: t.note.trim() || `${ACCOUNT_LABEL[t.from]} to ${ACCOUNT_LABEL[t.to]}`,
+  postings: [{ account: t.from, cents: -t.outCents }, { account: t.to, cents: currencyOf(t.from) === currencyOf(t.to) ? t.outCents : t.inCents }],
+  createdAt: old?.createdAt ?? now, updatedAt: now,
+})
+
+/** Makes the balance match reality through a visible entry that is neither spending nor income. */
+export async function correctBalance(d: PocketDb, account: AccountId, realCents: number, today: string): Promise<Undo | null> {
+  return d.transaction('rw', [d.accounts, d.entries], async () => {
+    const diff = realCents - balances(await d.accounts.toArray(), await d.entries.toArray())[account]
+    if (diff === 0) return null
+    const now = Date.now()
+    const e: Entry = {
+      id: newId(), type: 'adjustment', date: today, note: 'Balance correction', postings: [{ account, cents: diff }], createdAt: now, updatedAt: now,
+    }
+    await d.entries.add(e)
+    return () => d.entries.delete(e.id)
+  })
+}
+
+/** "Yes, it went through": the only thing that turns a repeat into an entry. */
+export async function confirmRepeat(d: PocketDb, r: Recurring, cents: number, today: string): Promise<{ id: string; undo: Undo } | null> {
+  const id = newId()
+  return d.transaction('rw', [d.entries, d.recurring], async () => {
+    const current = await d.recurring.get(r.id)
+    // A second tap must not count the same payment twice.
+    if (!current || current.nextDate !== r.nextDate) return null
+    await d.entries.add(entryFromRepeat(current, cents, today, id, Date.now()))
+    await d.recurring.put(advance(current))
+    return {
+      id,
+      undo: () => d.transaction('rw', [d.entries, d.recurring], async () => {
+        await d.entries.delete(id)
+        await d.recurring.put(current)
+      }),
+    }
+  })
+}
+export async function changeRepeat(d: PocketDb, r: Recurring, next: Recurring): Promise<Undo> {
+  await d.recurring.put(next)
+  return async () => { await d.recurring.put(r) }
+}
+
+/** Payday split: savings really move, the bills part is only a label on this entry. */
+export async function applySplit(d: PocketDb, income: Entry, saveCents: number, asideCents: number, today: string): Promise<Undo> {
+  const from = income.account!
+  const to = from.replace('spending', 'saving') as AccountId
+  const t = saveCents > 0 ? transferEntry({ from, to, outCents: saveCents, inCents: saveCents, date: today, note: 'Payday saving' }) : null
+  await d.transaction('rw', d.entries, async () => {
+    if (t) await d.entries.add(t)
+    await d.entries.update(income.id, { setAsideCents: asideCents })
+  })
+  return () => d.transaction('rw', d.entries, async () => {
+    if (t) await d.entries.delete(t.id)
+    await d.entries.update(income.id, { setAsideCents: income.setAsideCents ?? 0 })
+  })
+}

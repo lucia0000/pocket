@@ -12,7 +12,7 @@ import { Button, Card, go, Keypad, LinkRow, NewPasscode, Row, Screen, Segments }
 import { BalanceFields, BudgetFields, toNumbers, toTexts, type NumberTexts } from './numbers'
 import { EraseCard } from './Lock'
 import { Restore } from './Restore'
-import { useLastBackup } from './Main'
+import { useLastBackup } from '../hooks'
 
 export function Settings({ onLock }: { onLock: () => void }) {
   const [theme, setChoice] = useState<ThemeChoice>(themeChoice)
@@ -26,6 +26,7 @@ export function Settings({ onLock }: { onLock: () => void }) {
           options={[['phone', 'Like phone'], ['light', 'Light'], ['dark', 'Dark']]} />
       </Card>
       <LinkRow to="numbers" label="Starting balances and budget" />
+      <LinkRow to="categories" label="Categories" detail="Add, rename or hide" />
       <LinkRow to="backup" label="Backup and restore" />
       <LinkRow to="calendar-test" label="Calendar test" detail="Check reminders work on your phone" />
       <Card>

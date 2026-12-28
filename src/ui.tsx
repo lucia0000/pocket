@@ -2,24 +2,27 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { CURRENCIES, formatMoney, parseMoney, type Currency } from './domain/money'
 
 export type Section = 'home' | 'add' | 'patterns' | 'save' | 'people' | 'sorbet'
-export type Route =
-  | 'home' | 'add' | 'patterns' | 'save' | 'people'
-  | 'accounts' | 'settings' | 'backup' | 'numbers' | 'passcode' | 'calendar-test'
-
-const ROUTES: Route[] = ['home', 'add', 'patterns', 'save', 'people', 'accounts', 'settings', 'backup', 'numbers', 'passcode', 'calendar-test']
-const readRoute = (): Route => {
-  const r = location.hash.replace(/^#\//, '') as Route
-  return ROUTES.includes(r) ? r : 'home'
+const ROUTES = [
+  'home', 'add', 'patterns', 'save', 'people', 'accounts', 'settings', 'backup', 'numbers', 'passcode', 'calendar-test',
+  'entries', 'entry', 'money-in', 'split', 'transfer', 'correct', 'repeats', 'shortcut', 'recurring', 'categories',
+] as const
+export type Route = (typeof ROUTES)[number]
+export interface Place { name: Route; param: string }
+const readPlace = (): Place => {
+  const [name = '', ...rest] = location.hash.replace(/^#\//, '').split('/')
+  return (ROUTES as readonly string[]).includes(name) ? { name: name as Route, param: decodeURIComponent(rest.join('/')) } : { name: 'home', param: '' }
 }
-export const go = (r: Route) => { location.hash = `/${r}` }
-export function useRoute(): Route {
-  const [route, set] = useState(readRoute)
+export const go = (r: Route, param = '') => { location.hash = `/${r}${param ? `/${encodeURIComponent(param)}` : ''}` }
+/** Back to where I came from, or to `fallback` when the app opened on this screen. */
+export const goBack = (fallback: Route) => { if (history.length > 1) history.back(); else go(fallback) }
+export function useRoute(): Place {
+  const [place, set] = useState(readPlace)
   useEffect(() => {
-    const on = () => { set(readRoute()); window.scrollTo(0, 0) }
+    const on = () => { set(readPlace()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
-  return route
+  return place
 }
 
 export function Screen(p: { section: Section; title: ReactNode; hero?: boolean; back?: Route; nav?: boolean; children: ReactNode }) {
@@ -44,9 +47,9 @@ export const Button = (p: { children: ReactNode; onClick?: () => void; disabled?
 export const Row = (p: { label: ReactNode; value?: ReactNode }) => (
   <div className="row"><span>{p.label}</span><span className="money">{p.value}</span></div>
 )
-export const LinkRow = (p: { to: Route; label: string; detail?: string }) => (
-  <a className="card link-row" href={`#/${p.to}`}>
-    <span>{p.label}{p.detail && <small>{p.detail}</small>}</span><span aria-hidden="true">›</span>
+export const LinkRow = (p: { to: Route; param?: string; label: string; detail?: string; value?: string }) => (
+  <a className="card link-row" href={`#/${p.to}${p.param ? `/${encodeURIComponent(p.param)}` : ''}`}>
+    <span>{p.label}{p.detail && <small>{p.detail}</small>}</span>{p.value ? <b className="money">{p.value}</b> : <span aria-hidden="true">›</span>}
   </a>
 )
 
@@ -74,13 +77,13 @@ export const readAmount = (text: string, allowNegative = false): number | null =
   const v = text.trim() === '' ? 0 : parseMoney(text)
   return v !== null && v < 0 && !allowNegative ? null : v
 }
-export function MoneyField(p: { label: string; currency: Currency; value: string; onChange: (v: string) => void; allowNegative?: boolean }) {
+export function MoneyField(p: { label: string; currency: Currency; value: string; onChange: (v: string) => void; allowNegative?: boolean; placeholder?: string }) {
   const id = useId()
   const cents = readAmount(p.value, p.allowNegative)
   return (
     <div className="field">
       <label htmlFor={id}>{p.label}</label>
-      <input id={id} inputMode="decimal" autoComplete="off" placeholder="0.00" value={p.value}
+      <input id={id} inputMode="decimal" autoComplete="off" placeholder={p.placeholder ?? '0.00'} value={p.value}
         aria-invalid={cents === null} aria-describedby={`${id}-hint`} onChange={(e) => p.onChange(e.target.value)} />
       <small id={`${id}-hint`}>{cents === null ? 'Type an amount like 12.50 or 12,50' : formatMoney(cents, p.currency)}</small>
     </div>
@@ -133,5 +136,46 @@ export function NewPasscode(p: { onDone: (code: string) => void }) {
       if (c === first) p.onDone(c)
       else { setFirst(null); setMessage('Those two were different. Try again.') }
     }} />
+  )
+}
+
+export function TextField(p: { label: string; value: string; onChange: (v: string) => void; type?: 'text' | 'date' | 'search'; max?: string; min?: string; placeholder?: string }) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{p.label}</label>
+      <input id={id} type={p.type ?? 'text'} autoComplete="off" value={p.value} max={p.max} min={p.min} placeholder={p.placeholder}
+        onChange={(e) => p.onChange(e.target.value)} />
+    </div>
+  )
+}
+export function SelectField(p: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{p.label}</label>
+      <select id={id} value={p.value} onChange={(e) => p.onChange(e.target.value)}>
+        {p.options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+    </div>
+  )
+}
+export const Chip = (p: { children: ReactNode; on?: boolean; tone?: string; onClick: () => void }) => (
+  <button type="button" className="chip" aria-pressed={p.on} data-tone={p.on ? p.tone : undefined} onClick={p.onClick}><span>{p.children}</span></button>
+)
+/** Shows a tag without being a button. */
+export const Tag = (p: { children: ReactNode; tone?: string }) => <span className="tag" data-tone={p.tone}>{p.children}</span>
+
+/** Pick one; tapping the chosen one again clears it. */
+export function Choice<T extends string>(p: { label: string; options: [T, string, string?][]; value: T | null; onChange: (v: T | null) => void }) {
+  return (
+    <div role="group" aria-label={p.label}>
+      <small>{p.label}</small>
+      <div className="chips">
+        {p.options.map(([v, text, tone]) => (
+          <Chip key={v} on={v === p.value} tone={tone} onClick={() => p.onChange(v === p.value ? null : v)}>{text}</Chip>
+        ))}
+      </div>
+    </div>
   )
 }

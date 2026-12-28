@@ -22,9 +22,44 @@ export interface Entry {
   postings: Posting[]
   createdAt: number
   updatedAt: number
+  /** Full amount of a purchase or of money coming in. Always positive. */
+  amountCents?: number
+  account?: AccountId
+  category?: string | null
+  need?: 'need' | 'want' | null
+  treat?: boolean
+  how?: 'planned' | 'impulse' | null
+  social?: boolean
+  worth?: 'worth' | 'meh' | 'regret' | null
+  mood?: Mood | null
+  time?: TimeOfDay | null
+  /** Someone else pays all or part of this purchase. */
+  payback?: { who: 'mom' | 'friend'; name: string; cents: number } | null
+  subscription?: boolean
+  refundDue?: boolean
+  /** Money the shop gave back. It returns to the account that paid. */
+  refundCents?: number
+  /** Leave this purchase out of the monthly budget. */
+  leaveOut?: boolean
+  /** Happened before setup and already inside the starting balance, so it moves nothing. */
+  beforeStart?: boolean
+  /** Part of money in that is labelled for bills. It moves nothing. */
+  setAsideCents?: number
+  recurringId?: string
+  /** Day a repeat was confirmed; its own date is the day it was due. */
+  confirmedOn?: string
 }
+export const MOODS = ['stressed', 'bored', 'exams', 'with friends', 'tired', 'happy'] as const
+export type Mood = (typeof MOODS)[number]
+export const TIMES = ['morning', 'afternoon', 'evening', 'night'] as const
+export type TimeOfDay = (typeof TIMES)[number]
 
 export const ACCOUNT_IDS: AccountId[] = ['eur-spending', 'eur-saving', 'usd-spending', 'usd-saving']
+
+export const ACCOUNT_LABEL: Record<AccountId, string> = {
+  'eur-spending': '€ Spending', 'eur-saving': '€ Saving', 'usd-spending': '$ Spending', 'usd-saving': '$ Saving',
+}
+export const currencyOf = (id: AccountId): Currency => (id.startsWith('eur') ? 'EUR' : 'USD')
 
 export const accountId = (currency: Currency, kind: Account['kind']): AccountId =>
   `${currency === 'EUR' ? 'eur' : 'usd'}-${kind}`
@@ -32,7 +67,7 @@ export const accountId = (currency: Currency, kind: Account['kind']): AccountId 
 export const makeAccounts = (start: Record<AccountId, number>): Account[] =>
   ACCOUNT_IDS.map((id) => ({
     id,
-    currency: id.startsWith('eur') ? 'EUR' : 'USD',
+    currency: currencyOf(id),
     kind: id.endsWith('saving') ? 'saving' : 'spending',
     startCents: start[id],
   }))

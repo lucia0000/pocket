@@ -3,9 +3,15 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { db } from './db'
 import { hashPasscode } from './passcode'
-import { Button, Card, NewPasscode, Screen, useRoute, type Route, type Section } from './ui'
+import { Button, Card, NewPasscode, Screen, useRoute, type Place, type Route, type Section } from './ui'
 import { Setup } from './screens/Setup'
 import { Lock } from './screens/Lock'
+import { ToastBar } from './toast'
+import { Add } from './screens/Add'
+import { Entries, EntryScreen } from './screens/Entries'
+import { Correct, MoneyInScreen, Split, TransferScreen } from './screens/Money'
+import { EditRepeat, Repeats } from './screens/Repeats'
+import { Categories } from './screens/Categories'
 import { Accounts, Home, Soon } from './screens/Main'
 import { BackupScreen, CalendarTest, Numbers, Passcode, Settings } from './screens/Settings'
 
@@ -14,8 +20,10 @@ const TABS: [Route, string, Section][] = [
   ['home', 'Home', 'home'], ['add', 'Add', 'add'], ['patterns', 'Patterns', 'patterns'], ['save', 'Save', 'save'], ['people', 'People', 'people'],
 ]
 
-function CurrentScreen({ route, onLock }: { route: Route; onLock: () => void }) {
-  switch (route) {
+const UNDER_ADD: Route[] = ['add', 'entry', 'money-in', 'split', 'transfer', 'repeats', 'shortcut', 'recurring', 'categories']
+
+function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) {
+  switch (place.name) {
     case 'home': return <Home />
     case 'accounts': return <Accounts />
     case 'settings': return <Settings onLock={onLock} />
@@ -23,9 +31,18 @@ function CurrentScreen({ route, onLock }: { route: Route; onLock: () => void }) 
     case 'backup': return <BackupScreen />
     case 'passcode': return <Passcode />
     case 'calendar-test': return <CalendarTest />
-    case 'add': return <Soon section="add" title={<>Add several<br />at once</>} text="Adding purchases is the next thing being built."
-      points={['Several purchases, one per line', 'Money coming in and transfers', 'One-tap repeats']} />
-    case 'patterns': return <Soon section="patterns" title={<>What I’ve<br />noticed</>} text="Patterns need purchases to learn from."
+    case 'add': return <Add />
+    case 'entries': return <Entries />
+    case 'entry': return <EntryScreen id={place.param} />
+    case 'money-in': return <MoneyInScreen />
+    case 'split': return <Split id={place.param} />
+    case 'transfer': return <TransferScreen />
+    case 'correct': return <Correct account={place.param} />
+    case 'repeats': return <Repeats />
+    case 'shortcut': return <EditRepeat monthly={false} id={place.param} />
+    case 'recurring': return <EditRepeat monthly id={place.param} />
+    case 'categories': return <Categories />
+    case 'patterns': return <Soon section="patterns" title={<>What I’ve<br />noticed</>} text="Every purchase you add now will help this part learn."
       points={['When and where you spend', 'What was worth it', 'Where the month is heading']} />
     case 'save': return <Soon section="save" title={<>Saving<br />ideas</>} text="This part comes after patterns."
       points={['What if you…', 'Goals and a wish list', 'Challenges and short lessons']} />
@@ -53,7 +70,8 @@ function UpdateBanner() {
 }
 
 export function App() {
-  const route = useRoute()
+  const place = useRoute()
+  const route = place.name
   const [unlocked, setUnlocked] = useState(false)
   /** After the first unlock the screens stay in memory behind the lock, so half-typed text is not lost. */
   const [opened, setOpened] = useState(false)
@@ -91,16 +109,18 @@ export function App() {
         <p className="note">Backups don’t include a passcode, so choose a new one.</p>
       </Screen>
     )
-  const section = TABS.find(([r]) => r === route)?.[2] ?? (route === 'calendar-test' ? 'sorbet' : 'home')
+  const tab = UNDER_ADD.includes(route) ? 'add' : (TABS.find(([r]) => r === route)?.[0] ?? 'home')
+  const section = route === 'calendar-test' ? 'sorbet' : TABS.find(([r]) => r === tab)![2]
   return (
     <>
       {!unlocked && <Lock onUnlock={unlock} />}
       {(unlocked || opened) && (
         <div hidden={!unlocked}>
-          <CurrentScreen key={route} route={route} onLock={lock} />
+          <CurrentScreen key={`${route}/${place.param}`} place={place} onLock={lock} />
+          <ToastBar />
           <nav className="tabs" data-section={section} aria-label="Main">
             {TABS.map(([r, label]) => {
-              const current = r === route || (r === 'home' && !TABS.some(([t]) => t === route))
+              const current = r === tab
               return <a key={r} href={`#/${r}`} className={r === 'add' ? 'add' : ''} aria-current={current ? 'page' : undefined}>{label}</a>
             })}
           </nav>
