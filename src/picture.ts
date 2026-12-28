@@ -10,6 +10,8 @@ const PAGE = Math.round((W * 842) / 595)
 const INK = '#161616'
 const font = (size: number, weight = 400) => `${weight} ${size}px 'Figtree Variable', system-ui, sans-serif`
 
+/** Something to draw: a bill or a monthly story. */
+export interface Drawing { glows: [string, string, string]; blocks: (g: CanvasRenderingContext2D) => Block[] }
 interface Block { height: number; draw: (g: CanvasRenderingContext2D, y: number) => void }
 
 function wrap(g: CanvasRenderingContext2D, text: string, width: number): string[] {
@@ -55,7 +57,7 @@ function row(g: CanvasRenderingContext2D, label: string, value: string, size = 3
   }
 }
 
-function blocks(g: CanvasRenderingContext2D, d: BillDoc): Block[] {
+const billBlocks = (d: BillDoc) => (g: CanvasRenderingContext2D): Block[] => {
   const out: Block[] = [text(g, d.title, 68, 600), gap(8), text(g, d.meta, 32, 400), gap(36)]
   for (const p of d.groups) {
     out.push(...p.lines.map((l) => row(g, l.label, formatMoney(l.cents, p.currency))), rule, row(g, 'Total', formatMoney(p.total, p.currency), 54, 600))
@@ -67,7 +69,18 @@ function blocks(g: CanvasRenderingContext2D, d: BillDoc): Block[] {
   return out
 }
 
-function paint(list: Block[], height: number): HTMLCanvasElement {
+export const billDrawing = (d: BillDoc): Drawing => ({ glows: ['#f7efe9', '#f4c7c3', '#e8a9b4'], blocks: billBlocks(d) })
+
+export interface StoryDoc { title: string; meta: string; parts: { title: string; rows: [string, string?][] }[] }
+export const storyDrawing = (d: StoryDoc): Drawing => ({
+  glows: ['#f0eff8', '#c9d6fb', '#cdb5f2'],
+  blocks: (g) => [
+    text(g, d.title, 68, 600), gap(8), text(g, d.meta, 32, 400), gap(30),
+    ...d.parts.flatMap((p) => [rule, text(g, p.title, 42, 600), gap(16), ...p.rows.map(([a, b]) => (b === undefined ? text(g, a, 36, 400) : row(g, a, b, 36))), gap(14)]),
+  ],
+})
+
+function paint(list: Block[], height: number, glows: Drawing['glows']): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   // Very long bills are drawn smaller: iPhones refuse pictures above about 16 million dots.
   const scale = Math.min(1, 14_000_000 / (W * height))
@@ -75,9 +88,9 @@ function paint(list: Block[], height: number): HTMLCanvasElement {
   canvas.height = Math.floor(height * scale)
   const g = canvas.getContext('2d')!
   g.scale(scale, scale)
-  g.fillStyle = '#f7efe9'
+  g.fillStyle = glows[0]
   g.fillRect(0, 0, W, height)
-  for (const [x, y, r, colour] of [[0, 0, 900, '#f4c7c3'], [W, 120, 760, '#e8a9b4']] as const) {
+  for (const [x, y, r, colour] of [[0, 0, 900, glows[1]], [W, 120, 760, glows[2]]] as const) {
     const glow = g.createRadialGradient(x, y, 0, x, y, r)
     glow.addColorStop(0, colour)
     glow.addColorStop(1, `${colour}00`)
@@ -95,14 +108,14 @@ function paint(list: Block[], height: number): HTMLCanvasElement {
 const toBlob = (c: HTMLCanvasElement, type: string) =>
   new Promise<Blob>((yes, no) => c.toBlob((b) => (b ? yes(b) : no(new Error('No picture'))), type, 0.92))
 
-/** Draws the bill once for both files. Ready before the tap, because iPhones only open the share sheet straight after one. */
-export async function billFiles(d: BillDoc, name: string): Promise<{ image: File; pdf: File }> {
+/** Draws once for both files. Ready before the tap, because iPhones only open the share sheet straight after one. */
+export async function makeFiles(d: Drawing, name: string): Promise<{ image: File; pdf: File }> {
   await Promise.all([document.fonts.load(font(38)), document.fonts.load(font(38, 600))])
   const g = document.createElement('canvas').getContext('2d')!
-  const all = blocks(g, d)
+  const all = d.blocks(g)
   const sum = (l: Block[]) => l.reduce((s, b) => s + b.height, 0)
   const frame = 2 * (EDGE + 12)
-  const png = await toBlob(paint(all, Math.max(W, sum(all) + frame)), 'image/png')
+  const png = await toBlob(paint(all, Math.max(W, sum(all) + frame), d.glows), 'image/png')
   const pages: Block[][] = [[]]
   for (const b of all) {
     const last = pages[pages.length - 1]!
@@ -111,7 +124,7 @@ export async function billFiles(d: BillDoc, name: string): Promise<{ image: File
   }
   const drawn: PdfPage[] = []
   for (const p of pages) {
-    const c = paint(p, PAGE)
+    const c = paint(p, PAGE, d.glows)
     drawn.push({ jpeg: new Uint8Array(await (await toBlob(c, 'image/jpeg')).arrayBuffer()), width: c.width, height: c.height })
   }
   return { image: new File([png], `${name}.png`, { type: 'image/png' }), pdf: new File([makePdf(drawn)], `${name}.pdf`, { type: 'application/pdf' }) }

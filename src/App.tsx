@@ -15,6 +15,7 @@ import { BudgetScreen } from './screens/Budget'
 import { CalendarScreen, CheckInScreen } from './screens/Calendar'
 import { Subscriptions } from './screens/Subs'
 import { BillScreen, FriendScreen, NewIouScreen, People } from './screens/People'
+import { Behind, FeelScreen, ForecastScreen, Patterns, StoryScreen, WhenScreen, WhereScreen, WhyScreen } from './screens/Patterns'
 import { Categories } from './screens/Categories'
 import { Accounts, Home, Soon } from './screens/Main'
 import { BackupScreen, Numbers, Passcode, Settings } from './screens/Settings'
@@ -25,6 +26,7 @@ const TABS: [Route, string, Section][] = [
 ]
 
 const UNDER_PEOPLE: Route[] = ['people', 'bill', 'friend', 'iou']
+const UNDER_PATTERNS: Route[] = ['patterns', 'when', 'where', 'feel', 'why', 'forecast', 'story', 'behind']
 const UNDER_ADD: Route[] = ['add', 'entry', 'money-in', 'split', 'transfer', 'repeats', 'shortcut', 'recurring', 'categories']
 
 function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) {
@@ -50,9 +52,15 @@ function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) 
     case 'calendar': return <CalendarScreen />
     case 'checkin': return <CheckInScreen />
     case 'categories': return <Categories />
-    case 'patterns': return <Soon section="patterns" title={<>What I’ve<br />noticed</>} text="Every purchase you add now will help this part learn."
-      points={['When and where you spend', 'What was worth it', 'Where the month is heading']} />
-    case 'save': return <Soon section="save" title={<>Saving<br />ideas</>} text="This part comes after patterns."
+    case 'patterns': return <Patterns />
+    case 'when': return <WhenScreen />
+    case 'where': return <WhereScreen />
+    case 'feel': return <FeelScreen />
+    case 'why': return <WhyScreen />
+    case 'forecast': return <ForecastScreen />
+    case 'story': return <StoryScreen />
+    case 'behind': return <Behind />
+    case 'save': return <Soon section="save" title={<>Saving<br />ideas</>} text="This part comes next."
       points={['What if you…', 'Goals and a wish list', 'Challenges and short lessons']} />
     case 'people': return <People param={place.param} />
     case 'bill': return <BillScreen id={place.param} />
@@ -119,7 +127,7 @@ export function App() {
         <p className="note">Backups don’t include a passcode, so choose a new one.</p>
       </Screen>
     )
-  const tab = UNDER_ADD.includes(route) ? 'add' : UNDER_PEOPLE.includes(route) ? 'people' : (TABS.find(([r]) => r === route)?.[0] ?? 'home')
+  const tab = UNDER_ADD.includes(route) ? 'add' : UNDER_PEOPLE.includes(route) ? 'people' : UNDER_PATTERNS.includes(route) ? 'patterns' : (TABS.find(([r]) => r === route)?.[0] ?? 'home')
   const section = route === 'subs' ? 'sorbet' : TABS.find(([r]) => r === tab)![2]
   return (
     <>

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { changeBill, makeBill, removeBill, saveIou, settle } from '../actions'
 import type { BackupData } from '../backup'
-import { billFiles } from '../billFile'
+import { billDrawing } from '../picture'
 import { db } from '../db'
 import { accountId, ACCOUNT_LABEL, currencyOf, type AccountId, type Entry } from '../domain/accounts'
 import type { Category } from '../domain/categories'
@@ -12,7 +12,7 @@ import {
   type BillView, type Iou, type NewSettlement, type Person,
 } from '../domain/people'
 import { plainAmount } from '../domain/purchase'
-import { useData, useToday } from '../hooks'
+import { useData, useFiles, useToday } from '../hooks'
 import { shareFile, shareText } from '../platform'
 import { run, toast } from '../toast'
 import { Button, Card, Chip, Choice, CurrencyToggle, go, goBack, LinkRow, MoneyField, Row, Screen, Segments, SelectField, Tag, TextField, useCurrency } from '../ui'
@@ -163,26 +163,17 @@ export function BillScreen({ id }: { id: string }) {
   if (!bill) return <Screen section="people" back="people" title="The bill"><Card><p>This bill is no longer here.</p></Card></Screen>
   return <BillBody v={viewBill(bill, data.bills, data.entries)} data={data} />
 }
+const drawBill = (key: string) => billDrawing(JSON.parse(key))
 function BillBody({ v, data }: { v: BillView; data: BackupData }) {
   const today = useToday()
   const { bill } = v
   const [kind, setKind] = useState<'image' | 'pdf' | 'text'>('image')
-  const [files, setFiles] = useState<{ key: string; image: File; pdf: File } | null>(null)
-  const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState(false)
   const [from, setFrom] = useState(bill.from)
   const [thanks, setThanks] = useState(bill.thanks)
   const doc = billDoc(v)
   const key = JSON.stringify(doc)
-  useEffect(() => {
-    let live = true
-    setFailed(false)
-    const timer = setTimeout(() => {
-      billFiles(JSON.parse(key), `bill-${bill.month}`).then((f) => { if (live) setFiles({ key, ...f }) }, () => { if (live) setFailed(true) })
-    }, 150)
-    return () => { live = false; clearTimeout(timer) }
-  }, [key, bill.month])
-  const ready = files?.key === key ? files : null
+  const { ready, failed } = useFiles(key, `bill-${bill.month}`, drawBill)
   const markSent = (text: string) => run(text, () => changeBill(db, bill.id, { sentOn: today }))
   const share = async () => {
     try {

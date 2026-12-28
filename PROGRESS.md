@@ -19,11 +19,15 @@ subscriptions with free trials, repeats every few weeks, months or years, calend
 Database version 3. Owner's phone test passed: update kept the balances, calendar reminders work.
 
 **Stage 4 (0.4.0):** Mom's list and bill (image, PDF, text), partial paybacks, leftovers carried over, write-offs,
-friends, loans, debts, reminders, and who owes what on Home. Database version 4. Not yet tested on the phone.
+friends, loans, debts, reminders, and who owes what on Home. Database version 4. Owner's phone test passed: the bill
+shares as an image and as a PDF.
+
+**Stage 5 (0.5.0):** pattern screens (overview, when, where, worth it, triggers, forecast, monthly story as image or PDF),
+exam weeks, one-tap tags on recent purchases. Database version 5. Not yet tested on the phone.
 
 ## Next
-1. Learn from the phone test of stage 4.
-2. **Stage 5:** all pattern screens.
+1. Learn from the phone test of stage 5.
+2. **Stage 6:** what if, goals, wish list, challenges, lessons.
 
 ## Decisions
 - Balances are never stored: starting balance plus the `postings` of every entry (`src/domain/accounts.ts`).
@@ -64,6 +68,13 @@ friends, loans, debts, reminders, and who owes what on Home. Database version 4.
 - The PDF pages are pictures (`src/pdf.ts`), which avoids a PDF library. Text in the PDF can't be selected.
 - Bill files are made before the tap, because iPhones only open the share sheet straight after one.
 - People are matched by name, ignoring capitals and extra spaces.
+- Patterns use own cost over the last 90 days (or since setup), one currency at a time, without bills. "Where it goes" and
+  the monthly story include bills.
+- Every pattern needs at least 10 matching purchases, and enough days; otherwise it says what is missing (`Locked`).
+- A month that is still going is compared with the same days of the month before. The setup month is never compared.
+- Leaks and "try this week" never point at purchases marked as a need.
+- The forecast uses the everyday pace of the last 28 days, plus bills still to come.
+- `src/picture.ts` draws both the bill and the story.
 
 ## Rules for changes
 - Never edit a published database version: add a new `.version(n)` with an upgrade in `src/db.ts`,

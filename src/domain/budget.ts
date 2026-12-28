@@ -60,7 +60,7 @@ export function monthEndSuggestion(
 }
 
 /** Something I bought, or that a friend paid for me. Not a bill. */
-const isBuy = (e: Entry) => (e.type === 'purchase' || e.type === 'debt') && !e.recurringId
+export const isBuy = (e: Entry) => (e.type === 'purchase' || e.type === 'debt') && !e.recurringId
 /** Everyday spending between two days, both included. Bills are left out. */
 export const spentBetween = (entries: Entry[], c: Currency, from: string, to: string): number =>
   entries.reduce((sum, e) => (isBuy(e) && e.date >= from && e.date <= to && currencyOf(e.account!) === c ? sum + ownCost(e) : sum), 0)
