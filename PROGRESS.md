@@ -34,10 +34,10 @@ passed.
 
 **Stage 8 (1.0.0):** month report as PDF, CSV of every entry, text size setting, VoiceOver focus on each new screen's title,
 contrast and label fixes, clearer empty states, and `src/rules.test.ts`, which checks every money rule with hundreds of random
-actions and undos. No database change.
+actions and undos. No database change. Owner's phone test passed.
 
 ## Next
-1. Learn from the phone test of stage 8, the last planned stage.
+All planned stages are done. Nothing is open.
 
 ## Decisions
 - Balances are never stored: starting balance plus the `postings` of every entry (`src/domain/accounts.ts`).
