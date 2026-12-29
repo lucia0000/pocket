@@ -12,6 +12,7 @@ export const TAGS: [string, string, (e: Entry) => boolean][] = [
   ['worth', 'Worth it', (e) => e.worth === 'worth'], ['meh', 'Meh', (e) => e.worth === 'meh'], ['regret', 'Regret', (e) => e.worth === 'regret'],
   ['mom', 'Mom owes', (e) => e.payback?.who === 'mom'], ['friend', 'A friend owes', (e) => e.payback?.who === 'friend'],
   ['subscription', 'Subscription', (e) => !!e.subscription], ['refund', 'Refund due', (e) => !!e.refundDue],
+  ['trip', 'Trip', (e) => !!e.tripId],
   ['left-out', 'Left out of budget', (e) => !!e.leaveOut],
   ['money-in', 'Money in', (e) => e.type === 'money-in'], ['transfer', 'Transfer', (e) => e.type === 'transfer'],
   ['payback', 'Paid back to me', (e) => e.type === 'payback'], ['repayment', 'I paid back', (e) => e.type === 'repayment'],

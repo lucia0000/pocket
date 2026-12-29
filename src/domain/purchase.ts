@@ -23,6 +23,8 @@ export interface Draft {
   refund: string
   leaveOut: boolean
   beforeStart: boolean
+  tripId: string | null
+  tripPart: Entry['tripPart']
 }
 export const plainAmount = (c: number) =>
   `${c < 0 ? '-' : ''}${Math.trunc(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, '0')}`
@@ -30,7 +32,7 @@ export const plainAmount = (c: number) =>
 export const emptyDraft = (currency: Currency, today: string): Draft => ({
   amount: '', note: '', date: today, account: accountId(currency, 'spending'), category: null, need: null, treat: false,
   how: null, social: false, worth: null, mood: null, time: null, payback: null, subscription: false, refundDue: false,
-  refund: '', leaveOut: false, beforeStart: false,
+  refund: '', leaveOut: false, beforeStart: false, tripId: null, tripPart: null,
 })
 export const draftFromEntry = (e: Entry): Draft => ({
   amount: plainAmount(e.amountCents ?? 0), note: e.note, date: e.date, account: e.account ?? 'eur-spending',
@@ -38,7 +40,7 @@ export const draftFromEntry = (e: Entry): Draft => ({
   worth: e.worth ?? null, mood: e.mood ?? null, time: e.time ?? null,
   payback: e.payback ? { who: e.payback.who, name: e.payback.name, amount: plainAmount(e.payback.cents) } : null,
   subscription: e.subscription ?? false, refundDue: e.refundDue ?? false, refund: e.refundCents ? plainAmount(e.refundCents) : '',
-  leaveOut: e.leaveOut ?? false, beforeStart: e.beforeStart ?? false,
+  leaveOut: !e.tripId && (e.leaveOut ?? false), beforeStart: e.beforeStart ?? false, tripId: e.tripId ?? null, tripPart: e.tripPart ?? null,
 })
 
 export function draftProblem(d: Draft, today: string): string | null {
@@ -79,7 +81,9 @@ export function entryFromDraft(d: Draft, id: string, now: number, old?: Entry): 
     payback: d.payback
       ? { who: d.payback.who, name: d.payback.who === 'mom' ? 'Mom' : d.payback.name.trim(), cents: parseMoney(d.payback.amount)! }
       : null,
-    subscription: d.subscription, refundDue: d.refundDue, refundCents, leaveOut: d.leaveOut, beforeStart: d.beforeStart,
+    subscription: d.subscription, refundDue: d.refundDue, refundCents, leaveOut: d.leaveOut || d.tripId !== null, beforeStart: d.beforeStart,
+    ...(d.tripId ? { tripId: d.tripId, tripPart: d.tripPart ?? null } : {}),
+    ...(old?.bigCostId ? { bigCostId: old.bigCostId } : {}), ...(old?.giftId ? { giftId: old.giftId } : {}),
     ...(old?.recurringId ? { recurringId: old.recurringId } : {}), ...(old?.confirmedOn ? { confirmedOn: old.confirmedOn } : {}),
     ...(old?.billId && d.payback?.who === 'mom' ? { billId: old.billId } : {}),
     createdAt: old?.createdAt ?? now, updatedAt: now,
@@ -112,9 +116,10 @@ export function monthSpent(
 export const monthIn = (entries: Entry[], c: Currency, month: string): number =>
   entries.reduce((sum, e) => (e.type === 'money-in' && inMonth(e, c, month) ? sum + (e.amountCents ?? 0) : sum), 0)
 
+/** Trips are left out: they have their own budget and never use up a category limit. */
 export function categoryTotals(entries: Entry[], c: Currency, month: string): [string | null, number][] {
   const out = new Map<string | null, number>()
   for (const e of entries)
-    if (['purchase', 'debt', 'write-off'].includes(e.type) && inMonth(e, c, month)) out.set(e.category ?? null, (out.get(e.category ?? null) ?? 0) + ownCost(e))
+    if (['purchase', 'debt', 'write-off'].includes(e.type) && !e.tripId && inMonth(e, c, month)) out.set(e.category ?? null, (out.get(e.category ?? null) ?? 0) + ownCost(e))
   return [...out].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
 }

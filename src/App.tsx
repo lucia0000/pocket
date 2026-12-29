@@ -18,6 +18,8 @@ import { BillScreen, FriendScreen, NewIouScreen, People } from './screens/People
 import { Behind, FeelScreen, ForecastScreen, Patterns, StoryScreen, WhenScreen, WhereScreen, WhyScreen } from './screens/Patterns'
 import { Categories } from './screens/Categories'
 import { ChallengesScreen, GoalsScreen, LessonsScreen, Save, WhatIfScreen, WishesScreen } from './screens/Save'
+import { CostsScreen, DiscountsScreen, FlatScreen, GiftsScreen, LastScreen, ReturnsScreen, SellScreen, Student, UsesScreen } from './screens/Student'
+import { TripAdd, TripScreen, TripsScreen } from './screens/Trips'
 import { Accounts, Home } from './screens/Main'
 import { BackupScreen, Numbers, Passcode, Settings } from './screens/Settings'
 
@@ -68,6 +70,18 @@ function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) 
     case 'wishes': return <WishesScreen />
     case 'challenges': return <ChallengesScreen />
     case 'lessons': return <LessonsScreen />
+    case 'trips': return <TripsScreen />
+    case 'trip': return <TripScreen key={place.param} id={place.param} />
+    case 'trip-add': return <TripAdd id={place.param} />
+    case 'student': return <Student />
+    case 'last': return <LastScreen />
+    case 'costs': return <CostsScreen />
+    case 'gifts': return <GiftsScreen />
+    case 'flat': return <FlatScreen />
+    case 'uses': return <UsesScreen />
+    case 'sell': return <SellScreen />
+    case 'returns': return <ReturnsScreen />
+    case 'discounts': return <DiscountsScreen />
     case 'people': return <People param={place.param} />
     case 'bill': return <BillScreen id={place.param} />
     case 'friend': return <FriendScreen id={place.param} />
@@ -134,7 +148,7 @@ export function App() {
       </Screen>
     )
   const tab = UNDER_ADD.includes(route) ? 'add' : UNDER_PEOPLE.includes(route) ? 'people' : UNDER_PATTERNS.includes(route) ? 'patterns' : UNDER_SAVE.includes(route) ? 'save' : (TABS.find(([r]) => r === route)?.[0] ?? 'home')
-  const section = route === 'subs' ? 'sorbet' : TABS.find(([r]) => r === tab)![2]
+  const section = ['subs', 'trips', 'trip', 'trip-add'].includes(route) ? 'sorbet' : TABS.find(([r]) => r === tab)![2]
   return (
     <>
       {!unlocked && <Lock onUnlock={unlock} />}

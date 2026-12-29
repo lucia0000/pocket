@@ -6,6 +6,7 @@ const ROUTES = [
   'home', 'add', 'patterns', 'save', 'people', 'accounts', 'settings', 'backup', 'numbers', 'passcode',
   'entries', 'entry', 'money-in', 'split', 'transfer', 'correct', 'repeats', 'shortcut', 'recurring', 'categories', 'budget', 'subs', 'calendar', 'checkin',
   'bill', 'friend', 'iou', 'when', 'where', 'feel', 'why', 'forecast', 'story', 'behind', 'whatif', 'goals', 'wishes', 'challenges', 'lessons',
+  'trips', 'trip', 'trip-add', 'student', 'last', 'costs', 'gifts', 'flat', 'uses', 'sell', 'returns', 'discounts',
 ] as const
 export type Route = (typeof ROUTES)[number]
 export interface Place { name: Route; param: string }

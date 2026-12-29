@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { addEntries, buyWish } from '../actions'
 import { db } from '../db'
-import { ACCOUNT_LABEL, currencyOf } from '../domain/accounts'
+import { accountId, ACCOUNT_LABEL, currencyOf, type Entry } from '../domain/accounts'
 import type { Category } from '../domain/categories'
 import { formatDay } from '../domain/dates'
 import { buildMemory, readLines, type Line } from '../domain/lines'
@@ -9,8 +9,10 @@ import { formatMoney, parseMoney, type Currency } from '../domain/money'
 import { plainAmount, draftFromShortcut, draftProblem, emptyDraft, entryFromDraft, type Draft } from '../domain/purchase'
 import { useData, useToday } from '../hooks'
 import { run } from '../toast'
-import { Button, Card, Chip, CurrencyToggle, go, LinkRow, Screen, Segments, Tag, useCurrency } from '../ui'
-import type { Wish } from '../domain/saving'
+import { Button, Card, Chip, CurrencyToggle, go, LinkRow, Screen, Segments, Tag, useCurrency, type Route } from '../ui'
+import { costAside, costPaid, costRest } from '../domain/student'
+import { tripOn } from '../domain/trips'
+import type { BackupData } from '../backup'
 import { PurchaseFields } from './PurchaseFields'
 
 /** The chip shows the amount only when Mom owes part of the price. */
@@ -36,14 +38,30 @@ export function DraftTags({ d, categories, source, hideMom }: { d: Draft; catego
   )
 }
 
+/** What a wish, a big cost or a gift fills in, and what happens once it is saved. */
+interface Start { draft: Partial<Draft>; link?: Partial<Entry>; wish?: string; back: Route; open?: boolean; text?: string }
+function startFrom(param: string, data: BackupData, c: Currency): Start | undefined {
+  const wish = data.wishes.find((w) => param === `wish:${w.id}` && w.status === 'waiting' && w.currency === c)
+  if (wish) return { draft: { amount: plainAmount(wish.cents), note: wish.name, category: wish.category, need: 'want', how: 'planned' }, wish: wish.id, back: 'wishes' }
+  const cost = data.bigCosts.find((x) => param === `cost:${x.id}` && x.currency === c && !costPaid(x, data.entries))
+  const aside = cost ? costAside(cost, data.entries) : 0
+  if (cost)
+    return {
+      draft: { amount: plainAmount(cost.cents), note: cost.name, category: cost.category, how: 'planned', leaveOut: true, account: accountId(c, costRest(cost, data.entries) === 0 ? 'saving' : 'spending') },
+      link: { bigCostId: cost.id }, back: 'costs', open: true, text: `Big costs stay out of your monthly budget. You can change that, and the account, below.${aside > 0 ? ` You set ${formatMoney(aside, c)} aside for this in Saving.${aside < cost.cents ? ' If you pay from Spending, you can move it back.' : ''}` : ''}`,
+    }
+  const gift = data.gifts.find((g) => param === `gift:${g.id}` && g.currency === c)
+  return gift && { draft: { amount: plainAmount(gift.cents), note: gift.name, category: 'gifts', how: 'planned' }, link: { giftId: gift.id }, back: 'gifts' }
+}
+
 export function Add({ param }: { param: string }) {
   const data = useData()
   const today = useToday()
   const [currency, setCurrency] = useCurrency()
-  const [mode, setMode] = useState<'several' | 'one'>(param.startsWith('wish:') ? 'one' : 'several')
+  const [mode, setMode] = useState<'several' | 'one'>(/^(wish|cost|gift):/.test(param) ? 'one' : 'several')
   if (!data) return <Screen section="add" title={<>Add several<br />at once</>}>{null}</Screen>
   const setupDate = data.settings[0]?.setupDate ?? today
-  const wish = data.wishes.find((w) => param === `wish:${w.id}` && w.status === 'waiting')
+  const start = startFrom(param, data, currency)
   return (
     <Screen section="add" title={mode === 'several' ? <>Add several<br />at once</> : <>Add one<br />purchase</>}>
       <CurrencyToggle value={currency} onChange={setCurrency} />
@@ -63,7 +81,7 @@ export function Add({ param }: { param: string }) {
       )}
       {mode === 'several'
         ? <Several {...{ data, today, currency, setupDate }} />
-        : <One key={currency} wish={wish?.currency === currency ? wish : undefined} {...{ categories: data.categories, today, currency, setupDate }} />}
+        : <One key={currency} start={start} {...{ categories: data.categories, today, currency, setupDate }} />}
       <LinkRow to="money-in" label="Money coming in" />
       <LinkRow to="transfer" label="Move money" detail="Between your own accounts" />
       <LinkRow to="repeats" label="Repeats" detail="One-tap shortcuts, rent and other monthly things" />
@@ -71,9 +89,8 @@ export function Add({ param }: { param: string }) {
   )
 }
 
-function One(p: { wish?: Wish; categories: Category[]; today: string; currency: Currency; setupDate: string }) {
-  const [draft, setDraft] = useState(() => p.wish
-    ? { ...emptyDraft(p.currency, p.today), amount: plainAmount(p.wish.cents), note: p.wish.name, category: p.wish.category, need: 'want' as const, how: 'planned' as const } : emptyDraft(p.currency, p.today))
+function One(p: { start?: Start; categories: Category[]; today: string; currency: Currency; setupDate: string }) {
+  const [draft, setDraft] = useState((): Draft => ({ ...emptyDraft(p.currency, p.today), ...p.start?.draft }))
   const [tried, setTried] = useState(false)
   const busy = useRef(false)
   const problem = draftProblem(draft, p.today)
@@ -81,9 +98,9 @@ function One(p: { wish?: Wish; categories: Category[]; today: string; currency: 
     if (problem) return setTried(true)
     if (busy.current) return
     busy.current = true
-    const e = entryFromDraft(draft, crypto.randomUUID(), Date.now())
-    if (await run('Saved.', () => (p.wish ? buyWish(db, p.wish.id, e, p.today) : addEntries(db, [e])))) {
-      if (p.wish) go('wishes')
+    const e: Entry = { ...entryFromDraft(draft, crypto.randomUUID(), Date.now()), ...p.start?.link }
+    if (await run('Saved.', () => (p.start?.wish ? buyWish(db, p.start.wish, e, p.today) : addEntries(db, [e])))) {
+      if (p.start) go(p.start.back)
       setDraft(emptyDraft(p.currency, p.today))
       setTried(false)
     }
@@ -91,7 +108,8 @@ function One(p: { wish?: Wish; categories: Category[]; today: string; currency: 
   }
   return (
     <>
-      <Card><PurchaseFields draft={draft} onChange={setDraft} categories={p.categories} today={p.today} setupDate={p.setupDate} /></Card>
+      {p.start?.text && <Card tone="soft"><p>{p.start.text}</p></Card>}
+      <Card><PurchaseFields open={p.start?.open} draft={draft} onChange={setDraft} categories={p.categories} today={p.today} setupDate={p.setupDate} /></Card>
       {tried && problem && <p role="alert" className="note">{problem}.</p>}
       <Button onClick={() => void save()}>Save purchase</Button>
     </>
@@ -151,6 +169,7 @@ function Several(p: { data: NonNullable<ReturnType<typeof useData>>; today: stri
                 <Chip on={i.draft.payback?.who === 'mom'} tone="mom" onClick={() => setFixed({
                   ...fixed, [i.key]: { ...i.draft, payback: i.draft.payback ? null : { who: 'mom', name: 'Mom', amount: i.draft.amount } },
                 })}>{momLabel(i.draft)}</Chip>
+                <TripChip d={i.draft} data={data} onChange={(d) => setFixed({ ...fixed, [i.key]: d })} />
               </div>
             )}
             {open && <PurchaseFields draft={i.draft} categories={data.categories} today={today} setupDate={p.setupDate}
@@ -163,4 +182,9 @@ function Several(p: { data: NonNullable<ReturnType<typeof useData>>; today: stri
       </Button>
     </>
   )
+}
+
+function TripChip({ d, data, onChange }: { d: Draft; data: BackupData; onChange: (d: Draft) => void }) {
+  const t = data.trips.find((x) => x.id === d.tripId) ?? tripOn(data.trips, currencyOf(d.account), d.date)
+  return t ? <Chip on={d.tripId === t.id} onClick={() => onChange({ ...d, tripId: d.tripId ? null : t.id, tripPart: null })}>{t.name} trip</Chip> : null
 }

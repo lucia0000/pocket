@@ -10,6 +10,7 @@ import { CategoryBars, MonthEnd, SafeCard } from './Budget'
 import { OwedOnHome } from './People'
 import { checkInDue } from './Calendar'
 import { StillUsing } from './Subs'
+import { TripOnHome } from './Trips'
 import { Button, Card, CurrencyToggle, go, LinkRow, Row, Screen, useCurrency } from '../ui'
 
 export function Home() {
@@ -33,6 +34,7 @@ export function Home() {
       <SafeCard data={data} currency={currency} today={today} />
       {due.slice(0, 2).map((r) => <DueCard key={`${r.id}:${r.nextDate}`} r={r} today={today} />)}
       {due.length > 2 && <p className="note">{due.length - 2} more to answer after these.</p>}
+      <TripOnHome data={data} today={today} />
       <MonthEnd data={data} today={today} />
       {checkInDue(data, today) && (
         <Card tone="soft"><b>Sunday check-in, 2 minutes</b><p>Add what’s missing, rate the week and pick one small goal.</p><Button onClick={() => go('checkin')}>Start check-in</Button></Card>
@@ -48,6 +50,8 @@ export function Home() {
         </a>
       )}
       <LinkRow to="subs" label="Subscriptions" detail="What renews, and when" />
+      <LinkRow to="trips" label="Trips" detail="Each with its own budget" />
+      <LinkRow to="student" label="Student life" detail="Make it last, big costs, gifts, flat share" />
       <LinkRow to="calendar" label="Calendar" detail="No-spend days and bills to come" />
       <LinkRow to="budget" label="Budget and limits" />
       <LinkRow to="entries" label="Everything" detail="Search, change or delete" />

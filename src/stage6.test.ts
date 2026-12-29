@@ -131,7 +131,7 @@ it('lesson numbers', () => {
 })
 it('updates from stage 5, and backs up everything new', async () => {
   await d.entries.add(buy(T, '5'))
-  const { goals: _3, wishes: _4, challenges: _5, ideas: _6, ...v5 } = await readAll(d)
+  const { goals: _3, wishes: _4, challenges: _5, ideas: _6, trips: _t0, bigCosts: _t1, lasting: _t2, gifts: _t3, useful: _t4, sales: _t5, reminders: _t6, discounts: _t7, ...v5 } = await readAll(d)
   const old = new Dexie('old5')
   old.version(5).stores({
     accounts: 'id', entries: 'id, date, type', budgets: 'id, [currency+month]', settings: 'id', device: 'key', categories: 'id', shortcuts: 'id',
@@ -140,7 +140,7 @@ it('updates from stage 5, and backs up everything new', async () => {
   for (const [t, rows] of Object.entries(v5)) await old.table(t).bulkAdd(rows)
   old.close()
   const all = await readAll(new PocketDb('old5'))
-  expect(all).toEqual({ ...v5, goals: [], wishes: [], challenges: [], ideas: [] })
+  expect(all).toEqual({ ...v5, goals: [], wishes: [], challenges: [], ideas: [], trips: [], bigCosts: [], lasting: [], gifts: [], useful: [], sales: [], reminders: [], discounts: [] })
   expect(parseBackup(JSON.stringify({ app: 'pocket', schema: 5, exportedAt: '2026-01-03T10:00:00.000Z', data: v5 })).data).toEqual(all)
   await d.goals.add(goal({ date: '2026-09-01' })); await d.wishes.add(wish()); await d.challenges.add(ch('coffee', { days: [T] })); await d.ideas.add({ id: 'o', name: 'Taxi', currency: 'EUR', cents: 800, perWeek: 1 })
   const file = JSON.stringify(makeBackup(await readAll(d)))

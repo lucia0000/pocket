@@ -31,7 +31,7 @@ export function percents(parts: number[]): number[] {
   return out
 }
 
-/** Everyday spending in one currency over the last 90 days, or since setup. Bills are left out. */
+/** Everyday spending in one currency over the last 90 days, or since setup. Bills and trips are left out. */
 export interface Scope {
   from: string
   to: string
@@ -44,7 +44,7 @@ export interface Scope {
 export function scope(entries: Entry[], c: Currency, today: string, setupDate: string): Scope {
   const first = addDays(today, 1 - WINDOW)
   const from = setupDate > first ? (setupDate > today ? today : setupDate) : first
-  const all = entries.filter((e) => isBuy(e) && currencyOf(e.account!) === c && e.date >= from && e.date <= today)
+  const all = entries.filter((e) => isBuy(e) && !e.tripId && currencyOf(e.account!) === c && e.date >= from && e.date <= today)
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)
   return { from, to: today, days: daysBetween(from, today) + 1, all, buys: all.filter((e) => ownCost(e) > 0) }
 }
@@ -279,7 +279,7 @@ export interface LimitForecast { category: string; spent: number; limit: number;
 export function limitForecast(entries: Entry[], c: Currency, today: string, setupDate: string, limits: { category: string; cents: number }[]): LimitForecast[] {
   const p = paceScope(entries, c, today, setupDate)
   const month = today.slice(0, 7)
-  const now = byCategory(entries, c, `${month}-01`, today)
+  const now = byCategory(entries.filter((e) => !e.tripId), c, `${month}-01`, today)
   return limits.flatMap((l): LimitForecast[] => {
     const x = now.find((n) => n.category === l.category)
     const spent = x?.cents ?? 0
@@ -342,7 +342,7 @@ export function story(entries: Entry[], c: Currency, month: string, today: strin
   const free = new Set(quiet.filter((d) => d >= first && d <= end && !spentOn.has(d)))
   let run = 0, longest = 0
   for (let d = first; d <= end; d = addDays(d, 1)) { run = free.has(d) ? run + 1 : 0; longest = Math.max(longest, run) }
-  const often = group((e) => (notNeeded(e) ? (e.category ?? null) : null)).filter(([k, l]) => k !== null && l.length >= 4).sort((a, b) => b[1].length - a[1].length || sum(b[1]) - sum(a[1]))[0]
+  const often = group((e) => (notNeeded(e) && !e.tripId ? (e.category ?? null) : null)).filter(([k, l]) => k !== null && l.length >= 4).sort((a, b) => b[1].length - a[1].length || sum(b[1]) - sum(a[1]))[0]
   const change = compareMonths(entries, c, month, today, s.setupDate)
   const changes = isLocked(change) ? [] : change.changes
   const regrets = buys.filter((e) => e.worth === 'regret')

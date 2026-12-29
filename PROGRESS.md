@@ -25,12 +25,16 @@ shares as an image and as a PDF.
 **Stage 5 (0.5.0):** pattern screens (overview, when, where, worth it, triggers, forecast, monthly story as image or PDF),
 exam weeks, one-tap tags on recent purchases. Database version 5. Owner's phone test passed.
 
-**Stage 6 (0.6.0):** what if, goals, 48-hour wish list, five challenges, ten lessons. Database version 6. Not yet tested on
-the phone.
+**Stage 6 (0.6.0):** what if, goals, 48-hour wish list, five challenges, ten lessons. Database version 6. Owner's phone
+test passed.
+
+**Stage 7 (0.7.0):** trips with their own budget and equal splits, make it last, big costs, gifts and birthdays, flat share,
+beauty budget, cost per use, selling, returns and warranties, student discounts. Database version 7. Not yet tested on the
+phone.
 
 ## Next
-1. Learn from the phone test of stage 6.
-2. **Stage 7:** Trip mode and student life.
+1. Learn from the phone test of stage 7.
+2. **Stage 8:** polish, accessibility, empty states, CSV export, PDF month report, full test of every rule.
 
 ## Decisions
 - Balances are never stored: starting balance plus the `postings` of every entry (`src/domain/accounts.ts`).
@@ -84,6 +88,13 @@ the phone.
 - A no-spend day counts only after the owner confirms it (`quietDays`), because an empty day may just be unlogged.
 - Challenge transfers carry `challengeId`; the jar and round-up totals are worked out from them, never stored.
 - Which "what if" ideas are switched on is kept on the phone only, not in backups.
+- Trip entries carry `tripId` and always `leaveOut`. They stay out of the budget, category limits, everyday patterns and
+  round-ups, but count in "Where it goes" and the monthly story.
+- An expense split with several friends is saved as one entry per friend, because a purchase holds one payback.
+- Big costs, gifts and sales store no status: paid, set aside, bought and sold are read from entries that carry their id.
+- Money set aside for a big cost really moves to Saving, and goals can't use it.
+- Make it last also subtracts what is left in trip budgets, and counts only repeats on the Spending account.
+- The beauty budget is the ordinary limit of the Beauty category. Flat bills are repeats with `flat` on.
 
 ## Rules for changes
 - Never edit a published database version: add a new `.version(n)` with an upgrade in `src/db.ts`,

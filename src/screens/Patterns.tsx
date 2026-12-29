@@ -256,7 +256,7 @@ export function WhereScreen() {
               <Row label={<b>{monthName(month)}</b>} value={<b>{money(monthOut(data.entries, c, month, setup))}</b>} />
               {rows.map((x) => <BarRow key={x.category ?? 'none'} label={name(x.category)} value={money(x.cents)} part={x.cents} whole={rows[0]!.cents} ids={x.ids} title={`${name(x.category)} in ${monthName(month)}`} />)}
               {rows.length === 0 && <p>Nothing here in {monthName(month)}.</p>}
-              {rows.length > 0 && <small>Your own cost, bills included. Tap one to see its entries.</small>}
+              {rows.length > 0 && <small>Your own cost, bills and trips included. Tap one to see its entries.</small>}
             </Card>
             {isLocked(change) ? <Waiting title="Month against month" text={change.locked} /> : (
               <Card>
@@ -527,7 +527,7 @@ function StoryBody({ r, month, nav }: { r: Ready; month: string; nav: ReactNode 
         <button type="button" className="row tap plain" disabled={!t.inIds.length} onClick={() => see(`Money in, ${monthName(month)}`, t.inIds)}><span>Money in</span><span className="money">{money(t.in)}</span></button>
         <button type="button" className="row tap plain" disabled={!t.outIds.length} onClick={() => see(`Money out, ${monthName(month)}`, t.outIds)}><span>Money out</span><span className="money">{money(t.out)}</span></button>
         <Row label={<b>Kept{t.soFar && ' so far'}</b>} value={<b>{money(t.kept)}</b>} />
-        <small>Out is your own cost, bills included.</small>
+        <small>Out is your own cost, bills and trips included.</small>
       </Card>
       {!enough && <Waiting title="The rest of the story" text={`Needs ${10 - t.buys} more ${10 - t.buys === 1 ? 'purchase' : 'purchases'} in ${monthName(month)}.`} />}
       {wins.length > 0 && <Card tone="success"><b>Wins</b>{wins.map(line)}</Card>}

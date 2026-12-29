@@ -3,6 +3,8 @@ import { ACCOUNT_IDS, ACCOUNT_LABEL, currencyOf, MOODS, TIMES, type AccountId } 
 import type { Category } from '../domain/categories'
 import { formatMoney, parseMoney } from '../domain/money'
 import { plainAmount, type Draft } from '../domain/purchase'
+import { PARTS, sortTrips, type TripPart } from '../domain/trips'
+import { useData } from '../hooks'
 import { NameField } from './People'
 import { Chip, Choice, MoneyField, Row, SelectField, TextField } from '../ui'
 
@@ -16,6 +18,7 @@ export function PurchaseFields(p: {
   draft: Draft; onChange: (d: Draft) => void; categories: Category[]; today: string; setupDate: string; open?: boolean
 }) {
   const { draft: d } = p
+  const trips = useData()?.trips ?? []
   const [more, setMore] = useState(p.open ?? false)
   const set = (change: Partial<Draft>) => p.onChange({ ...d, ...change })
   const currency = currencyOf(d.account)
@@ -56,7 +59,12 @@ export function PurchaseFields(p: {
       <button type="button" className="more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Fewer details' : 'More details'}</button>
       {more && (
         <>
-          <SelectField label="Paid from" value={d.account} options={accountOptions} onChange={(v) => set({ account: v as AccountId })} />
+          <SelectField label="Paid from" value={d.account} options={accountOptions} onChange={(v) => set({ account: v as AccountId, ...(currencyOf(v as AccountId) === currency ? {} : { tripId: null, tripPart: null }) })} />
+          {trips.some((t) => t.currency === currency) && (
+            <SelectField label="Trip" value={d.tripId ?? ''} options={[['', 'Not on a trip'], ...sortTrips(trips.filter((t) => t.currency === currency), p.today).map((t): [string, string] => [t.id, t.name])]}
+              onChange={(v) => set({ tripId: v || null, tripPart: v ? d.tripPart : null })} />
+          )}
+          {d.tripId && <Choice label="Part of the trip" options={PARTS.map(([x, l]): [TripPart, string] => [x, l])} value={d.tripPart ?? null} onChange={(tripPart) => set({ tripPart })} />}
           <Choice label="How it happened" options={[['planned', 'Planned'], ['impulse', 'Impulse']]} value={d.how} onChange={(how) => set({ how })} />
           <Choice label="How it felt" options={[['worth', 'Worth it', 'worth'], ['meh', 'Meh'], ['regret', 'Regret', 'regret']]} value={d.worth} onChange={(worth) => set({ worth })} />
           <Choice label="Your mood" options={MOODS.map((m): [typeof m, string] => [m, title(m)])} value={d.mood} onChange={(mood) => set({ mood })} />
@@ -68,8 +76,9 @@ export function PurchaseFields(p: {
               <Chip on={d.social} onClick={() => set({ social: !d.social })}>Social</Chip>
               <Chip on={d.subscription} onClick={() => set({ subscription: !d.subscription })}>Subscription</Chip>
               <Chip on={d.refundDue} onClick={() => set({ refundDue: !d.refundDue })}>Refund due</Chip>
-              <Chip on={d.leaveOut} onClick={() => set({ leaveOut: !d.leaveOut })}>Leave out of budget</Chip>
+              {!d.tripId && <Chip on={d.leaveOut} onClick={() => set({ leaveOut: !d.leaveOut })}>Leave out of budget</Chip>}
             </div>
+            {d.tripId && <small>Trips have their own budget, so this stays out of your monthly one.</small>}
           </div>
           {(d.refundDue || d.refund !== '') && (
             <MoneyField label="Refund that has arrived" currency={currency} value={d.refund} onChange={(refund) => set({ refund })} />

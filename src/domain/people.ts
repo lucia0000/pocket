@@ -182,6 +182,8 @@ export const iouEntry = (n: NewIou, id: string, now: number, old?: Entry): Entry
   postings: n.type === 'loan' && !n.beforeStart ? [{ account: n.account, cents: -n.cents }] : [],
   category: n.type === 'debt' ? n.category : null, need: n.type === 'debt' ? n.need : null,
   beforeStart: n.type === 'loan' && n.beforeStart, createdAt: old?.createdAt ?? now, updatedAt: now,
+  // A trip has one currency, so changing the currency takes it off the trip.
+  ...(old?.tripId && currencyOf(old.account!) !== currencyOf(n.account) ? { tripId: undefined, tripPart: undefined, leaveOut: false } : {}),
 })
 
 /** The bill as it is drawn and shared. */

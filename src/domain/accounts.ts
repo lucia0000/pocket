@@ -56,6 +56,15 @@ export interface Entry {
   settles?: string
   /** Saving challenge a transfer belongs to. */
   challengeId?: string
+  /** Trip this belongs to. Trips have their own budget, so `leaveOut` is on as well. */
+  tripId?: string
+  tripPart?: 'stay' | 'food' | 'around' | 'fun' | null
+  /** Big cost a purchase pays, or a transfer puts money aside for. */
+  bigCostId?: string
+  /** Gift or birthday this purchase was for. */
+  giftId?: string
+  /** Thing I sold, on the money it brought in. */
+  saleId?: string
 }
 export const MOODS = ['stressed', 'bored', 'exams', 'with friends', 'tired', 'happy'] as const
 export type Mood = (typeof MOODS)[number]

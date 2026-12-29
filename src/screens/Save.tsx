@@ -8,6 +8,7 @@ import { formatMoney, parseMoney, type Currency } from '../domain/money'
 import { habits, isLocked, scope, weekdays, type Scope } from '../domain/patterns'
 import { plainAmount } from '../domain/purchase'
 import { yearlyCents } from '../domain/repeats'
+import { asideTotal } from '../domain/student'
 import {
   aboutSaved, basicCosts, challengeMove, freeSaving, hoursLeft, incomeMonth, inDays, jar, labelled, lastDay, noSpend, overLabelled, perMonth, roundUps, skippedCents,
   togetherYearly, weekendCap, whatIfs, type Challenge, type Goal, type WhatIf, type Wish,
@@ -21,7 +22,7 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 interface Ready {
-  data: BackupData; c: Currency; today: string; now: number; s: Scope; saving: number; spending: number; budget: number
+  data: BackupData; c: Currency; today: string; now: number; s: Scope; saving: number; aside: number; spending: number; budget: number
   money: (n: number) => string; name: (id: string | null) => string
 }
 function SaveScreen(p: { title: ReactNode; back?: Route; children: (r: Ready) => ReactNode }) {
@@ -36,14 +37,14 @@ function SaveScreen(p: { title: ReactNode; back?: Route; children: (r: Ready) =>
     <Screen section="save" back={p.back} title={p.title}>
       <CurrencyToggle value={c} onChange={setC} />
       {data && setup && b && p.children({
-        data, c, today, now, s: scope(data.entries, c, today, setup.setupDate), saving: b[accountId(c, 'saving')], spending: b[accountId(c, 'spending')],
+        data, c, today, now, s: scope(data.entries, c, today, setup.setupDate), saving: b[accountId(c, 'saving')], aside: asideTotal(data.bigCosts, data.entries, c), spending: b[accountId(c, 'spending')],
         budget: budgetFor(data.budgets, c, today.slice(0, 7)), money: (n) => formatMoney(n, c), name: (id) => data.categories.find((x) => x.id === id)?.name ?? 'No category',
       })}
     </Screen>
   )
 }
 /** Like `run`, for changes that can be refused because the numbers changed meanwhile. */
-async function attempt(text: string, refusal: string, action: () => Promise<Undo | null>): Promise<boolean> {
+export async function attempt(text: string, refusal: string, action: () => Promise<Undo | null>): Promise<boolean> {
   let refused = false
   const ok = await run(text, async () => { const u = await action(); refused = u === null; return u ?? undefined })
   if (refused) toast(refusal)
@@ -53,7 +54,7 @@ async function attempt(text: string, refusal: string, action: () => Promise<Undo
 export function Save() {
   return (
     <SaveScreen title={<>Saving<br />ideas</>}>
-      {({ data, c, now, s, saving, money }) => {
+      {({ data, c, now, s, saving, aside, money }) => {
         const goals = data.goals.filter((g) => g.currency === c), wishes = data.wishes.filter((w) => w.currency === c && w.status === 'waiting')
         const active = data.challenges.filter((x) => x.currency === c && !x.endedOn), ready = wishes.filter((w) => hoursLeft(w, now) === 0).length
         const year = togetherYearly(whatIfs(s, data.recurring, data.ideas, c).filter((x) => isOn(x.key)), s)
@@ -62,7 +63,7 @@ export function Save() {
           <>
             <Card tone="accent">
               <small>In Saving</small><b className="t-display money">{money(saving)}</b>
-              {goals.length > 0 && <small>{money(Math.min(Math.max(0, saving), labelled(goals, c)))} for your goals, {money(freeSaving(data.goals, c, saving))} free</small>}
+              {(goals.length > 0 || aside > 0) && <small>{goals.length > 0 && `${money(Math.min(Math.max(0, saving - aside), labelled(goals, c)))} for your goals, `}{aside > 0 && `${money(aside)} for big costs, `}{money(freeSaving(data.goals, c, saving - aside))} free</small>}
             </Card>
             <LinkRow to="whatif" label="What if you…" detail={year ? `Your ideas would keep ${money(Math.round(year / 12))} a month` : 'See what small changes add up to'} />
             <LinkRow to="goals" label="Goals" detail={goals.length ? count(goals.length, 'goal') : 'Save for something you want'} />
@@ -152,13 +153,14 @@ export function GoalsScreen() {
   return (
     <SaveScreen back="save" title={<>Your<br />goals</>}>
       {(r) => {
-        const { data, c, saving, money } = r
-        const goals = data.goals.filter((g) => g.currency === c).sort((a, b) => a.createdAt - b.createdAt), over = overLabelled(data.goals, c, saving)
+        const { data, c, saving, aside, money } = r
+        const goals = data.goals.filter((g) => g.currency === c).sort((a, b) => a.createdAt - b.createdAt), over = overLabelled(data.goals, c, saving - aside)
         return (
           <>
             <Card tone="accent">
               <Row label="In Saving" value={money(saving)} />
-              <Row label={<b>Not for a goal yet</b>} value={<b>{money(freeSaving(data.goals, c, saving))}</b>} />
+              {aside > 0 && <Row label="Set aside for big costs" value={money(aside)} />}
+              <Row label={<b>Not for a goal yet</b>} value={<b>{money(freeSaving(data.goals, c, saving - aside))}</b>} />
               <small>A goal is a label on money in Saving. It never moves anything.</small>
             </Card>
             {over > 0 && <Card tone="soft"><b>Your goals hold {money(over)} too much</b><p>Money has left Saving since. Take some back from a goal below.</p></Card>}
@@ -171,10 +173,10 @@ export function GoalsScreen() {
     </SaveScreen>
   )
 }
-function GoalCard({ g, r: { data, c, today, saving, money } }: { g: Goal; r: Ready }) {
+function GoalCard({ g, r: { data, c, today, saving, aside, money } }: { g: Goal; r: Ready }) {
   const [mode, setMode] = useState<'closed' | 'add' | 'take' | 'edit'>('closed')
   const [text, setText] = useState('')
-  const need = perMonth(g, today), free = freeSaving(data.goals, c, saving), rest = g.targetCents - g.savedCents
+  const need = perMonth(g, today), free = freeSaving(data.goals, c, saving - aside), rest = g.targetCents - g.savedCents
   const cents = parseMoney(text)
   const most = mode === 'take' ? g.savedCents : free
   const problem = cents === null || cents <= 0 ? 'Type an amount above zero' : cents > most ? `The most is ${money(most)}` : null

@@ -12,7 +12,7 @@ const divide = (a: number, b: number) => (b ? Math.round(a / b) : 0)
 /** `savedCents` is only a label on part of Saving. It moves nothing. */
 export interface Goal { id: string; name: string; currency: Currency; targetCents: number; savedCents: number; date: string | null; createdAt: number }
 export const labelled = (goals: Goal[], c: Currency) => goals.reduce((s, g) => (g.currency === c ? s + g.savedCents : s), 0)
-/** Saving that belongs to no goal yet. */
+/** Saving that belongs to no goal yet. Pass Saving without what is put aside for big costs. */
 export const freeSaving = (goals: Goal[], c: Currency, saving: number) => Math.max(0, saving - labelled(goals, c))
 /** How far the labels are above what Saving really holds, after money left it. */
 export const overLabelled = (goals: Goal[], c: Currency, saving: number) => Math.max(0, labelled(goals, c) - Math.max(0, saving))
@@ -91,7 +91,7 @@ export function jar(c: Challenge, entries: Entry[], today: string): { done: numb
 /** 4.50 counts as 5.00; an exact 5.00 adds nothing. */
 export const roundUp = (cents: number) => (100 - (cents % 100)) % 100
 export function roundUps(c: Challenge, entries: Entry[]): { count: number; toMove: number; moved: number } {
-  const list = entries.filter((e) => e.type === 'purchase' && isBuy(e) && !e.beforeStart && e.date >= c.from && e.account === accountId(c.currency, 'spending') && roundUp(e.amountCents!) > 0)
+  const list = entries.filter((e) => e.type === 'purchase' && isBuy(e) && !e.tripId && !e.beforeStart && e.date >= c.from && e.account === accountId(c.currency, 'spending') && roundUp(e.amountCents!) > 0)
   const moved = movedCents(c, entries)
   return { count: list.length, moved, toMove: Math.max(0, list.reduce((s, e) => s + roundUp(e.amountCents!), 0) - moved) }
 }

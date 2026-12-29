@@ -26,6 +26,8 @@ export interface Recurring extends Shortcut {
   /** Month (YYYY-MM) of the last "Still using it?" question. */
   askedMonth: string | null
   unused: boolean
+  /** My part of a flat bill. */
+  flat?: boolean
 }
 export const REPEAT_DEFAULTS = {
   subscription: false, every: 1, unit: 'month', trialEnd: null, askedMonth: null, unused: false,

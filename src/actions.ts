@@ -3,6 +3,8 @@ import { accountId, ACCOUNT_LABEL, balances, currencyOf, type AccountId, type En
 import { addMonths, monthName } from './domain/dates'
 import type { Currency } from './domain/money'
 import { iouEntry, openCents, settlementEntry, type Bill, type NewIou, type NewSettlement } from './domain/people'
+import { asideTotal, costAside, costPaid, saleEntry, type BigCost, type Sale } from './domain/student'
+import { onTrip } from './domain/trips'
 import { challengeMove, freeSaving, type Challenge, type Goal, type Wish } from './domain/saving'
 import { advance, entryFromRepeat, REPEAT_DEFAULTS, type Recurring } from './domain/repeats'
 
@@ -15,9 +17,15 @@ export async function addEntries(d: PocketDb, list: Entry[]): Promise<Undo> {
   return () => d.entries.bulkDelete(list.map((e) => e.id))
 }
 export async function replaceEntry(d: PocketDb, next: Entry): Promise<Undo> {
-  const old = await d.entries.get(next.id)
-  await d.entries.put(next)
-  return async () => { if (old) await d.entries.put(old) }
+  return d.transaction('rw', d.entries, async () => {
+    const old = await d.entries.get(next.id)
+    await d.entries.put(next)
+    // What I gave up on follows the purchase on to, or off, a trip.
+    const moved = old && (old.tripId !== next.tripId || old.tripPart !== next.tripPart)
+      ? (await d.entries.toArray()).filter((e) => e.type === 'write-off' && e.settles === next.id) : []
+    await d.entries.bulkPut(moved.map((e) => onTrip(e, next.tripId, next.tripPart)))
+    return async () => { if (old) await d.entries.bulkPut([old, ...moved]) }
+  })
 }
 export async function deleteEntry(d: PocketDb, id: string): Promise<Undo> {
   const old = await d.entries.get(id)
@@ -57,7 +65,7 @@ export interface Transfer { from: AccountId; to: AccountId; outCents: number; in
 export const transferEntry = (t: Transfer, old?: Entry, now = Date.now()): Entry => ({
   id: old?.id ?? newId(), type: 'transfer', date: t.date, note: t.note.trim() || `${ACCOUNT_LABEL[t.from]} to ${ACCOUNT_LABEL[t.to]}`,
   postings: [{ account: t.from, cents: -t.outCents }, { account: t.to, cents: currencyOf(t.from) === currencyOf(t.to) ? t.outCents : t.inCents }],
-  ...(old?.challengeId ? { challengeId: old.challengeId } : {}), createdAt: old?.createdAt ?? now, updatedAt: now,
+  ...(old?.challengeId ? { challengeId: old.challengeId } : {}), ...(old?.bigCostId ? { bigCostId: old.bigCostId } : {}), createdAt: old?.createdAt ?? now, updatedAt: now,
 })
 
 /** Makes the balance match reality through a visible entry that is neither spending nor income. */
@@ -173,7 +181,8 @@ export async function settle(d: PocketDb, list: NewSettlement[]): Promise<Undo |
         await d.entries.bulkDelete(added.map((e) => e.id))
         return null
       }
-      const e = settlementEntry(s, newId(), Date.now())
+      const target = await d.entries.get(s.target), made = settlementEntry(s, newId(), Date.now())
+      const e = s.type === 'write-off' && target?.tripId ? onTrip(made, target.tripId, target.tripPart) : made
       await d.entries.add(e)
       added.push(e)
     }
@@ -187,11 +196,12 @@ export async function saveIou(d: PocketDb, n: NewIou, old?: Entry): Promise<Undo
 
 /** Labels part of Saving for a goal, or takes the label off with a negative amount. Refused (null) when Saving has no such free money. */
 export async function labelGoal(d: PocketDb, id: string, cents: number): Promise<Undo | null> {
-  return d.transaction('rw', [d.goals, d.accounts, d.entries], async () => {
+  return d.transaction('rw', [d.goals, d.accounts, d.entries, d.bigCosts], async () => {
     const goals = await d.goals.toArray()
     const g = goals.find((x) => x.id === id)
     if (!g) return null
-    const saving = balances(await d.accounts.toArray(), await d.entries.toArray())[accountId(g.currency, 'saving')]
+    const entries = await d.entries.toArray()
+    const saving = balances(await d.accounts.toArray(), entries)[accountId(g.currency, 'saving')] - asideTotal(await d.bigCosts.toArray(), entries, g.currency)
     if (cents > freeSaving(goals, g.currency, saving) || g.savedCents + cents < 0) return null
     await d.goals.update(id, { savedCents: g.savedCents + cents })
     return async () => { await d.goals.update(id, { savedCents: g.savedCents }) }
@@ -221,5 +231,32 @@ export async function moveForChallenge(d: PocketDb, c: Challenge, cents: number,
     if (cents <= 0 || challengeMove(c, await d.entries.toArray(), today) !== cents) return null
     const e = { ...transferEntry({ from: accountId(c.currency, 'spending'), to: accountId(c.currency, 'saving'), outCents: cents, inCents: cents, date: today, note }), challengeId: c.id }
     return addEntries(d, [e])
+  })
+}
+
+/** Its purchases stay, still outside the monthly budget, but no longer belong to a trip. */
+export async function deleteTrip(d: PocketDb, id: string): Promise<Undo> {
+  return d.transaction('rw', [d.trips, d.entries], async () => {
+    const trip = await d.trips.get(id)
+    const mine = (await d.entries.toArray()).filter((e) => e.tripId === id)
+    await d.entries.bulkPut(mine.map((e) => ({ ...onTrip(e, undefined, null), leaveOut: true })))
+    await d.trips.delete(id)
+    return () => d.transaction('rw', [d.trips, d.entries], async () => { if (trip) await d.trips.put(trip); await d.entries.bulkPut(mine) })
+  })
+}
+/** Moves money to Saving for a big cost. Refused (null) when `before` is no longer what is set aside, for example after a double tap. */
+export async function setAsideFor(d: PocketDb, x: BigCost, cents: number, before: number, today: string): Promise<Undo | null> {
+  return d.transaction('rw', d.entries, async () => {
+    const entries = await d.entries.toArray()
+    if (cents <= 0 || costPaid(x, entries) || costAside(x, entries) !== before) return null
+    const e = transferEntry({ from: accountId(x.currency, 'spending'), to: accountId(x.currency, 'saving'), outCents: cents, inCents: cents, date: today, note: `For ${x.name}` })
+    return addEntries(d, [{ ...e, bigCostId: x.id }])
+  })
+}
+/** Adds the money in. Refused (null) when it was already sold. */
+export async function sellThing(d: PocketDb, x: Sale, cents: number, account: AccountId, today: string): Promise<Undo | null> {
+  return d.transaction('rw', d.entries, async () => {
+    if (cents <= 0 || saleEntry(x, await d.entries.toArray())) return null
+    return addEntries(d, [{ ...moneyInEntry({ cents, source: `Sold: ${x.name}`, date: today, account }), saleId: x.id }])
   })
 }
