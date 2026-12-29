@@ -6,7 +6,7 @@ import { checkPasscode, hashPasscode } from '../passcode'
 import { localDay, formatDateTime } from '../domain/dates'
 import type { AccountId } from '../domain/accounts'
 import { shareFile } from '../platform'
-import { setTheme, themeChoice, type ThemeChoice } from '../theme'
+import { setTextSize, setTheme, textSize, themeChoice, type TextSize, type ThemeChoice } from '../theme'
 import { Button, Card, go, Keypad, LinkRow, NewPasscode, Row, Screen, Segments } from '../ui'
 import { BalanceFields, BudgetFields, toNumbers, toTexts, type NumberTexts } from './numbers'
 import { EraseCard } from './Lock'
@@ -15,6 +15,7 @@ import { useLastBackup } from '../hooks'
 
 export function Settings({ onLock }: { onLock: () => void }) {
   const [theme, setChoice] = useState<ThemeChoice>(themeChoice)
+  const [size, setSize] = useState<TextSize>(textSize)
   const [erase, setErase] = useState(false)
   const persisted = useLiveQuery(async () => (await navigator.storage?.persisted?.()) ?? false)
   return (
@@ -23,10 +24,14 @@ export function Settings({ onLock }: { onLock: () => void }) {
         <b>Look</b>
         <Segments label="Look" value={theme} onChange={(t) => { setTheme(t); setChoice(t) }}
           options={[['phone', 'Like phone'], ['light', 'Light'], ['dark', 'Dark']]} />
+        <b>Text size</b>
+        <Segments label="Text size" value={size} onChange={(s) => { setTextSize(s); setSize(s) }}
+          options={[['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']]} />
       </Card>
       <LinkRow to="numbers" label="Starting balances and budget" />
       <LinkRow to="categories" label="Categories" detail="Add, rename or hide" />
       <LinkRow to="backup" label="Backup and restore" />
+      <LinkRow to="export" label="Export" detail="Month report as PDF, spreadsheet of everything" />
       <Card>
         <b>App lock</b>
         <p>The passcode keeps friends out. It does not encrypt your data, so someone with your unlocked phone and technical tools could still read it.</p>

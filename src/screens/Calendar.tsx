@@ -94,7 +94,7 @@ export function CalendarScreen() {
           )
         })}
       </div>
-      <p className="note">Green: no-spend day · Black: big day · Dot: bill to come{big === null ? '. Big days appear after 5 days with spending.' : ''}</p>
+      <p className="note">Green: no-spend day · Filled: big day · Dot: bill to come{big === null ? '. Big days appear after 5 days with spending.' : ''}</p>
       {picked && (
         <Card>
           <b>{formatDay(picked, today)}</b>
@@ -163,7 +163,7 @@ function CheckInForm({ data, week, today }: { data: BackupData; week: string; to
               {empty.map((d) => <Chip key={d} on={quiet.has(d)} tone="worth" onClick={() => void toggleQuiet(d, !quiet.has(d))}>{formatDay(d, today)}</Chip>)}
             </div>
           </>
-        ) : <p>Every day has something. Anything else?</p>}
+        ) : <p>{end < setup ? 'This week was before you set up Pocket, so nothing is missing.' : 'Every day has something. Anything else?'}</p>}
         <Button quiet onClick={() => go('add')}>Add purchases</Button>
       </Card>
       <Card>

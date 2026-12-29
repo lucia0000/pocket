@@ -29,12 +29,15 @@ exam weeks, one-tap tags on recent purchases. Database version 5. Owner's phone 
 test passed.
 
 **Stage 7 (0.7.0):** trips with their own budget and equal splits, make it last, big costs, gifts and birthdays, flat share,
-beauty budget, cost per use, selling, returns and warranties, student discounts. Database version 7. Not yet tested on the
-phone.
+beauty budget, cost per use, selling, returns and warranties, student discounts. Database version 7. Owner's phone test
+passed.
+
+**Stage 8 (1.0.0):** month report as PDF, CSV of every entry, text size setting, VoiceOver focus on each new screen's title,
+contrast and label fixes, clearer empty states, and `src/rules.test.ts`, which checks every money rule with hundreds of random
+actions and undos. No database change.
 
 ## Next
-1. Learn from the phone test of stage 7.
-2. **Stage 8:** polish, accessibility, empty states, CSV export, PDF month report, full test of every rule.
+1. Learn from the phone test of stage 8, the last planned stage.
 
 ## Decisions
 - Balances are never stored: starting balance plus the `postings` of every entry (`src/domain/accounts.ts`).
@@ -95,6 +98,10 @@ phone.
 - Money set aside for a big cost really moves to Saving, and goals can't use it.
 - Make it last also subtracts what is left in trip budgets, and counts only repeats on the Spending account.
 - The beauty budget is the ordinary limit of the Beauty category. Flat bills are repeats with `flat` on.
+- An installed web app can't follow the iPhone's own text size, so Settings has one. It is kept on the phone only. Every text size
+  in the CSS is multiplied by `--text`.
+- The CSV starts with the starting balances, so each "Change in" column adds up to that account's balance. It can be written with
+  12,50 (semicolons) or 12.50 (commas). It can't be restored; only backups can.
 
 ## Rules for changes
 - Never edit a published database version: add a new `.version(n)` with an upgrade in `src/db.ts`,

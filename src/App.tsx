@@ -20,6 +20,7 @@ import { Categories } from './screens/Categories'
 import { ChallengesScreen, GoalsScreen, LessonsScreen, Save, WhatIfScreen, WishesScreen } from './screens/Save'
 import { CostsScreen, DiscountsScreen, FlatScreen, GiftsScreen, LastScreen, ReturnsScreen, SellScreen, Student, UsesScreen } from './screens/Student'
 import { TripAdd, TripScreen, TripsScreen } from './screens/Trips'
+import { ExportScreen } from './screens/Export'
 import { Accounts, Home } from './screens/Main'
 import { BackupScreen, Numbers, Passcode, Settings } from './screens/Settings'
 
@@ -38,6 +39,7 @@ function CurrentScreen({ place, onLock }: { place: Place; onLock: () => void }) 
     case 'home': return <Home />
     case 'accounts': return <Accounts />
     case 'settings': return <Settings onLock={onLock} />
+    case 'export': return <ExportScreen />
     case 'numbers': return <Numbers />
     case 'backup': return <BackupScreen />
     case 'passcode': return <Passcode />
@@ -117,6 +119,13 @@ export function App() {
     ready: (await db.settings.count()) > 0,
     passcode: (await db.device.get('passcode')) !== undefined,
   }))
+  /** Tells VoiceOver which screen just opened. The first one is left to the lock. */
+  const shown = useRef(location.hash)
+  useEffect(() => {
+    if (shown.current === location.hash) return
+    shown.current = location.hash
+    document.querySelector<HTMLElement>('main:not([hidden] *) h1')?.focus({ preventScroll: true })
+  }, [place])
   const unlock = useCallback(() => { setUnlocked(true); setOpened(true) }, [])
   const lock = useCallback(() => setUnlocked(false), [])
 

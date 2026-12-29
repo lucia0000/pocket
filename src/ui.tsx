@@ -6,7 +6,7 @@ const ROUTES = [
   'home', 'add', 'patterns', 'save', 'people', 'accounts', 'settings', 'backup', 'numbers', 'passcode',
   'entries', 'entry', 'money-in', 'split', 'transfer', 'correct', 'repeats', 'shortcut', 'recurring', 'categories', 'budget', 'subs', 'calendar', 'checkin',
   'bill', 'friend', 'iou', 'when', 'where', 'feel', 'why', 'forecast', 'story', 'behind', 'whatif', 'goals', 'wishes', 'challenges', 'lessons',
-  'trips', 'trip', 'trip-add', 'student', 'last', 'costs', 'gifts', 'flat', 'uses', 'sell', 'returns', 'discounts',
+  'trips', 'trip', 'trip-add', 'student', 'last', 'costs', 'gifts', 'flat', 'uses', 'sell', 'returns', 'discounts', 'export',
 ] as const
 export type Route = (typeof ROUTES)[number]
 export interface Place { name: Route; param: string }
@@ -31,7 +31,7 @@ export function Screen(p: { section: Section; title: ReactNode; hero?: boolean; 
   return (
     <main className={`screen${p.nav === false ? '' : ' with-nav'}`} data-section={p.section}>
       {p.back && <a className="back" href={`#/${p.back}`}><span aria-hidden="true">‹</span> Back</a>}
-      <h1 className={p.hero ? 't-hero' : 't-title'}>{p.title}</h1>
+      <h1 tabIndex={-1} className={p.hero ? 't-hero' : 't-title'}>{p.title}</h1>
       {p.children}
     </main>
   )

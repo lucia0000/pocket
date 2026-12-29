@@ -103,7 +103,7 @@ function PatternScreen(p: { title: ReactNode; back?: Route; children: (r: Ready)
       <CurrencyToggle value={c} onChange={setC} />
       {data && setup && p.children({
         data, c, today, setup, s: scope(data.entries, c, today, setup.setupDate), money: (n) => formatMoney(n, c),
-        name: (id) => data.categories.find((x) => x.id === id)?.name ?? 'No category',
+        name: (id) => data.categories.find((x) => x.id === id)?.name ?? 'Uncategorised',
       })}
     </Screen>
   )
@@ -231,7 +231,7 @@ function QuickMore(p: { data: BackupData; s: Scope; field: 'time' | 'mood' | 'wo
   )
 }
 
-const MonthNav = ({ month, setMonth, first, last }: { month: string; setMonth: (m: string) => void; first: string; last: string }) => {
+export const MonthNav = ({ month, setMonth, first, last }: { month: string; setMonth: (m: string) => void; first: string; last: string }) => {
   const move = (n: number) => setMonth(addMonths(`${month}-01`, n).slice(0, 7))
   return (
     <div className="row month-nav">

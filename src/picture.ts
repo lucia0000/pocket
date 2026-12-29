@@ -11,8 +11,9 @@ const INK = '#161616'
 const font = (size: number, weight = 400) => `${weight} ${size}px 'Figtree Variable', system-ui, sans-serif`
 
 /** Something to draw: a bill or a monthly story. */
-export interface Drawing { glows: [string, string, string]; blocks: (g: CanvasRenderingContext2D) => Block[] }
-interface Block { height: number; draw: (g: CanvasRenderingContext2D, y: number) => void }
+export interface Drawing { glows: [string, string, string]; blocks: (g: CanvasRenderingContext2D) => Block[]; /** Long documents: only the PDF is made. */ pagesOnly?: boolean }
+/** `keep` stays on the same page as what follows, so a heading is never left alone at the bottom. */
+interface Block { height: number; keep?: boolean; draw: (g: CanvasRenderingContext2D, y: number) => void }
 
 function wrap(g: CanvasRenderingContext2D, text: string, width: number): string[] {
   const lines: string[] = []
@@ -47,6 +48,7 @@ function text(g: CanvasRenderingContext2D, value: string, size: number, weight: 
 }
 const gap = (height: number): Block => ({ height, draw: () => {} })
 const rule: Block = { height: 40, draw: (g, y) => { g.fillStyle = 'rgba(22,22,22,.18)'; g.fillRect(EDGE, y + 19, RIGHT - EDGE, 2) } }
+const headRule: Block = { ...rule, keep: true }
 
 function row(g: CanvasRenderingContext2D, label: string, value: string, size = 38, weight = 400): Block {
   g.font = font(size, weight)
@@ -71,12 +73,12 @@ const billBlocks = (d: BillDoc) => (g: CanvasRenderingContext2D): Block[] => {
 
 export const billDrawing = (d: BillDoc): Drawing => ({ glows: ['#f7efe9', '#f4c7c3', '#e8a9b4'], blocks: billBlocks(d) })
 
-export interface StoryDoc { title: string; meta: string; parts: { title: string; rows: [string, string?][] }[] }
+export interface StoryDoc { title: string; meta: string; parts: { title: string; rows: [string, string?][]; small?: boolean }[] }
 export const storyDrawing = (d: StoryDoc): Drawing => ({
   glows: ['#f0eff8', '#c9d6fb', '#cdb5f2'],
   blocks: (g) => [
     text(g, d.title, 68, 600), gap(8), text(g, d.meta, 32, 400), gap(30),
-    ...d.parts.flatMap((p) => [rule, text(g, p.title, 42, 600), gap(16), ...p.rows.map(([a, b]) => (b === undefined ? text(g, a, 36, 400) : row(g, a, b, 36))), gap(14)]),
+    ...d.parts.flatMap((p) => [headRule, { ...text(g, p.title, 42, 600), keep: true }, { ...gap(16), keep: true }, ...p.rows.map(([a, b]) => (b === undefined ? text(g, a, 36, 400) : row(g, a, b, p.small ? 28 : 36))), gap(14)]),
   ],
 })
 
@@ -115,11 +117,15 @@ export async function makeFiles(d: Drawing, name: string): Promise<{ image: File
   const all = d.blocks(g)
   const sum = (l: Block[]) => l.reduce((s, b) => s + b.height, 0)
   const frame = 2 * (EDGE + 12)
-  const png = await toBlob(paint(all, Math.max(W, sum(all) + frame), d.glows), 'image/png')
+  const png = d.pagesOnly ? null : await toBlob(paint(all, Math.max(W, sum(all) + frame), d.glows), 'image/png')
   const pages: Block[][] = [[]]
   for (const b of all) {
     const last = pages[pages.length - 1]!
-    if (last.length && sum(last) + b.height > PAGE - frame) pages.push([b])
+    if (last.length && sum(last) + b.height > PAGE - frame) {
+      const carry: Block[] = []
+      while (last.length > 1 && last[last.length - 1]!.keep) carry.unshift(last.pop()!)
+      pages.push([...carry.filter((x) => x !== headRule), b])
+    }
     else last.push(b)
   }
   const drawn: PdfPage[] = []
@@ -127,5 +133,6 @@ export async function makeFiles(d: Drawing, name: string): Promise<{ image: File
     const c = paint(p, PAGE, d.glows)
     drawn.push({ jpeg: new Uint8Array(await (await toBlob(c, 'image/jpeg')).arrayBuffer()), width: c.width, height: c.height })
   }
-  return { image: new File([png], `${name}.png`, { type: 'image/png' }), pdf: new File([makePdf(drawn)], `${name}.pdf`, { type: 'application/pdf' }) }
+  const pdf = new File([makePdf(drawn)], `${name}.pdf`, { type: 'application/pdf' })
+  return { image: png ? new File([png], `${name}.png`, { type: 'image/png' }) : pdf, pdf }
 }

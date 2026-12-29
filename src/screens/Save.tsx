@@ -38,7 +38,7 @@ function SaveScreen(p: { title: ReactNode; back?: Route; children: (r: Ready) =>
       <CurrencyToggle value={c} onChange={setC} />
       {data && setup && b && p.children({
         data, c, today, now, s: scope(data.entries, c, today, setup.setupDate), saving: b[accountId(c, 'saving')], aside: asideTotal(data.bigCosts, data.entries, c), spending: b[accountId(c, 'spending')],
-        budget: budgetFor(data.budgets, c, today.slice(0, 7)), money: (n) => formatMoney(n, c), name: (id) => data.categories.find((x) => x.id === id)?.name ?? 'No category',
+        budget: budgetFor(data.budgets, c, today.slice(0, 7)), money: (n) => formatMoney(n, c), name: (id) => data.categories.find((x) => x.id === id)?.name ?? 'Uncategorised',
       })}
     </Screen>
   )
